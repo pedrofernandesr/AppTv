@@ -94,6 +94,33 @@ private fun isHostAllowed(targetHost: String?, streamUrl: String?): Boolean {
     }
 }
 
+private fun interceptPrerollAd(request: WebResourceRequest?): WebResourceResponse? {
+    val uri = request?.url ?: return null
+    val path = uri.path ?: ""
+    val query = uri.query ?: ""
+    if (path.endsWith("/preroll.php", ignoreCase = true) || query.contains("cp.pubdomain=", ignoreCase = true)) {
+        AppLog.d("CineLiveWeb", "[Preroll] intercepted ad request: ${uri.host}$path")
+        val origin = request.requestHeaders?.entries
+            ?.firstOrNull { it.key.equals("Origin", ignoreCase = true) }?.value
+            ?.takeIf { it.isNotBlank() } ?: "https://imasdk.googleapis.com"
+        val responseHeaders = mapOf(
+            "Access-Control-Allow-Origin" to origin,
+            "Access-Control-Allow-Credentials" to "true",
+            "Cache-Control" to "no-store"
+        )
+        val body = """<?xml version="1.0" encoding="UTF-8"?><VAST version="3.0"></VAST>""".toByteArray(Charsets.UTF_8)
+        return WebResourceResponse(
+            "application/xml",
+            "UTF-8",
+            200,
+            "OK",
+            responseHeaders,
+            ByteArrayInputStream(body)
+        )
+    }
+    return null
+}
+
 val ALLOWED_WEB_EMBED_ORIGINS: Set<String> = setOf(
     "https://penterosa.lat",
     "https://dadinhodetapioca.fun",
@@ -881,6 +908,7 @@ fun LivePlayerScreen(
                                     """.trimIndent()
 
                                     override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
+                                        interceptPrerollAd(request)?.let { return it }
                                         val reqUrl = request?.url?.toString()?.lowercase() ?: return null
                                         if (reqUrl.contains("histats.com") || reqUrl.contains("llvpn.com") || reqUrl.contains("googlesyndication") || reqUrl.contains("adservice")) {
                                             return WebResourceResponse("text/plain", "UTF-8", ByteArrayInputStream(ByteArray(0)))
