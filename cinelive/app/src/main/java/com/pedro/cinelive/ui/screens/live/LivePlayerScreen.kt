@@ -707,6 +707,8 @@ fun LivePlayerScreen(
                                                             if (isPlaying != null) {
                                                                 framePlayingMap[originStr] = isPlaying
                                                                 AppLog.d("CineLiveWeb", "[WebMessageListener] frame=$originStr isPlaying=$isPlaying (activePermittedFrames=${framePlayingMap.filterValues { it }.keys})")
+                                                            } else if (data.contains("\"action\":\"retryClick\"")) {
+                                                                AppLog.d("CineLiveWeb", "[AutoRetry] Botão 'Tentar novamente' acionado no frame $originStr ($data)")
                                                             }
                                                         }
                                                     } else {
@@ -819,7 +821,61 @@ fun LivePlayerScreen(
                                                 }
                                             });
 
+                                            var retryCount = 0;
+                                            var lastRetryTime = 0;
+                                            try {
+                                                var saved = sessionStorage.getItem('__cine_retry');
+                                                if (saved) {
+                                                    var parsed = JSON.parse(saved);
+                                                    if (Date.now() - (parsed.lastTime || 0) < 30000) {
+                                                        retryCount = parsed.count || 0;
+                                                        lastRetryTime = parsed.lastTime || 0;
+                                                    }
+                                                }
+                                            } catch(e) {}
+
+                                            function checkRetryCard() {
+                                                var now = Date.now();
+                                                if (retryCount >= 3 || (now - lastRetryTime < 3000)) return;
+                                                var candidates = document.querySelectorAll('button, [role="button"], a.btn, .btn');
+                                                for (var i = 0; i < candidates.length; i++) {
+                                                    var el = candidates[i];
+                                                    var text = (el.textContent || el.innerText || el.value || '').trim();
+                                                    if (/tentar novamente/i.test(text)) {
+                                                        var style = window.getComputedStyle ? window.getComputedStyle(el) : null;
+                                                        var isVisible = !el.hidden && !(el.closest && el.closest('[hidden]')) &&
+                                                            el.offsetWidth > 0 && el.offsetHeight > 0 &&
+                                                            (!style || (style.display !== 'none' && style.visibility !== 'hidden' && style.opacity !== '0'));
+                                                        if (isVisible) {
+                                                            retryCount++;
+                                                            lastRetryTime = now;
+                                                            try {
+                                                                sessionStorage.setItem('__cine_retry', JSON.stringify({ count: retryCount, lastTime: lastRetryTime }));
+                                                            } catch(e) {}
+                                                            console.log('[CineFrameInjection] [AutoRetry] Clicando em "Tentar novamente" (tentativa ' + retryCount + '/3) em ' + location.href);
+                                                            try {
+                                                                if (window.CineBridge && typeof window.CineBridge.postMessage === 'function') {
+                                                                    window.CineBridge.postMessage(JSON.stringify({ action: 'retryClick', count: retryCount }));
+                                                                }
+                                                            } catch(e) {}
+                                                            try { el.click(); } catch(e) {}
+                                                            setTimeout(function() {
+                                                                var overlays = document.querySelectorAll('#center-play-btn, .center-play-btn, .bmpui-ui-hugeplaybacktogglebutton, .vjs-big-play-button, .plyr__control--overlaid, .jw-display-icon-container');
+                                                                overlays.forEach(function(btn) {
+                                                                    try {
+                                                                        btn.click();
+                                                                        console.log('[CineFrameInjection] Overlay seguro acionado pós-retry (' + (btn.id || btn.className || '') + '): ' + location.href);
+                                                                    } catch(e) {}
+                                                                });
+                                                            }, 500);
+                                                            break;
+                                                        }
+                                                    }
+                                                }
+                                            }
+
                                             var timer = setInterval(function() {
+                                                checkRetryCard();
                                                 var video = document.querySelector('video');
                                                 if (video) {
                                                     hookVideo(video);
