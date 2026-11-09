@@ -86,7 +86,7 @@ private fun isHostAllowed(targetHost: String?, streamUrl: String?): Boolean {
         if (!streamUrl.isNullOrBlank()) android.net.Uri.parse(streamUrl).host?.lowercase() else null
     } catch (e: Exception) { null }
 
-    val baseDomains = listOf("rdcanais.org", "reidosembeds.lat", "rdembed.lat")
+    val baseDomains = listOf("rdcanais.org", "reidosembeds.lat", "rdembed.lat", "localhost.tattoo")
     val allowedDomains = if (streamHost != null) baseDomains + streamHost else baseDomains
 
     return allowedDomains.any { allowed ->
@@ -127,7 +127,8 @@ val ALLOWED_WEB_EMBED_ORIGINS: Set<String> = setOf(
     "https://mastruzcomleite.site",
     "https://v1.rdembed.lat",
     "https://rdcanais.org",
-    "https://pescaplay.store"
+    "https://pescaplay.store",
+    "https://localhost.tattoo"
 )
 
 @OptIn(UnstableApi::class)

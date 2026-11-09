@@ -389,7 +389,7 @@ class ReiDosCanaisRepository(
         }
 
         // 2. Afiliadas da Rede Globo: direciona para o sinal oficial verificado do Rei dos Embeds
-        // Evita servidores regionais offline (ex: localhost.tattoo que retorna erro 522 e trava no Maranhão e Paraná)
+        // Afiliadas sem stream dedicado no Rei dos Embeds usam o player de rdcanais.org / localhost.tattoo
         if (channelKey.contains("globo") && !channelKey.contains("globonews") && !channelKey.contains("globoplay")) {
             val rdembedSlug = when {
                 channelKey.contains("rj") || channelKey.contains("rio") -> "globorj"
@@ -402,20 +402,22 @@ class ReiDosCanaisRepository(
                 channelKey.contains("am") || channelKey.contains("amazonas") -> "globoam"
                 channelKey.contains("al") || channelKey.contains("alagoas") -> "globoal"
                 channelKey.contains("ms") -> "globoms"
-                else -> "globosp" // Fallback nacional seguro para Maranhão, Paraná e demais praças com servidor regional indisponível
+                else -> null
             }
-            val targetUrl = "https://v1.rdembed.lat/$rdembedSlug"
-            AppLog.d(TAG, "Canal Globo ${channel.name} mapeado com segurança para Rei dos Embeds: $targetUrl")
-            val res = ResolvedStream(
-                type = StreamType.WEB_EMBED,
-                url = targetUrl,
-                headers = mapOf(
-                    "Referer" to "https://reidosembeds.lat/",
-                    "Origin" to "https://reidosembeds.lat"
+            if (rdembedSlug != null) {
+                val targetUrl = "https://v1.rdembed.lat/$rdembedSlug"
+                AppLog.d(TAG, "Canal Globo ${channel.name} mapeado com segurança para Rei dos Embeds: $targetUrl")
+                val res = ResolvedStream(
+                    type = StreamType.WEB_EMBED,
+                    url = targetUrl,
+                    headers = mapOf(
+                        "Referer" to "https://reidosembeds.lat/",
+                        "Origin" to "https://reidosembeds.lat"
+                    )
                 )
-            )
-            streamCache[channelKey] = res
-            return@withContext res
+                streamCache[channelKey] = res
+                return@withContext res
+            }
         }
 
         val embed = channel.embeds.firstOrNull()
@@ -492,22 +494,9 @@ class ReiDosCanaisRepository(
                         // Caso C: Iframe aponta para player interno (ex: localhost.tattoo/globo/player.php)
                         // Enviamos diretamente a URL interna para a WebView, evitando o rdcanais.org que bloqueia
                         if (iframeSrc.isNotBlank()) {
-                            if (iframeSrc.contains("localhost.tattoo", ignoreCase = true)) {
-                                AppLog.w(TAG, "Host localhost.tattoo detectado como instável para ${channel.name}, usando fallback seguro do Rei dos Embeds", debugOnly = true)
-                                val res = ResolvedStream(
-                                    type = StreamType.WEB_EMBED,
-                                    url = "https://v1.rdembed.lat/globosp",
-                                    headers = mapOf(
-                                        "Referer" to "https://reidosembeds.lat/",
-                                        "Origin" to "https://reidosembeds.lat"
-                                    )
-                                )
-                                streamCache[channelKey] = res
-                                return@withContext res
-                            }
                             val targetUrl = if (iframeSrc.contains("mastruzcomleite", ignoreCase = true) ||
                                 iframeSrc.contains("dadinho", ignoreCase = true) ||
-                                iframeSrc.contains("pqpstream", ignoreCase = true)) {
+                                iframeSrc.contains("pqpstream", ignoreCase = true) ) {
                                 embedUrl
                             } else {
                                 iframeSrc
@@ -515,7 +504,8 @@ class ReiDosCanaisRepository(
                             AppLog.d(TAG, "Player interno direcionado para WebView TV: $targetUrl (iframeSrc=$iframeSrc)")
                             val res = ResolvedStream(
                                 type = StreamType.WEB_EMBED,
-                                url = targetUrl
+                                url = targetUrl,
+                                headers = mapOf("Referer" to embedUrl)
                             )
                             streamCache[channelKey] = res
                             return@withContext res
