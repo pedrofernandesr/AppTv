@@ -9,11 +9,14 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -26,6 +29,11 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import coil.compose.AsyncImage
@@ -672,9 +680,31 @@ fun NeoSearchField(
     query: String,
     onQueryChange: (String) -> Unit,
     modifier: Modifier = Modifier,
-    focusRequester: FocusRequester? = null
+    focusRequester: FocusRequester? = null,
+    onMoveDown: (() -> Unit)? = null,
+    onMoveLeftFromStart: (() -> Unit)? = null
 ) {
     var isFocused by remember { mutableStateOf(false) }
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    var textFieldValue by remember {
+        mutableStateOf(TextFieldValue(text = query, selection = TextRange(query.length)))
+    }
+
+    LaunchedEffect(query) {
+        if (query != textFieldValue.text) {
+            textFieldValue = TextFieldValue(text = query, selection = TextRange(query.length))
+        }
+    }
+
+    val moveDownAction: () -> Unit = {
+        keyboardController?.hide()
+        if (onMoveDown != null) {
+            onMoveDown()
+        } else {
+            focusManager.moveFocus(FocusDirection.Down)
+        }
+    }
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -696,14 +726,57 @@ fun NeoSearchField(
             color = if (isFocused) NeoColors.Yellow else NeoColors.TextSecondary
         )
         BasicTextField(
-            value = query,
-            onValueChange = onQueryChange,
+            value = textFieldValue,
+            onValueChange = { newValue ->
+                textFieldValue = newValue
+                if (newValue.text != query) {
+                    onQueryChange(newValue.text)
+                }
+            },
             textStyle = NeoType.Body.copy(color = NeoColors.TextPrimary),
             cursorBrush = SolidColor(NeoColors.Yellow),
             singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { moveDownAction() }),
             modifier = Modifier
                 .weight(1f)
                 .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+                .onPreviewKeyEvent { keyEvent ->
+                    if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                    when (keyEvent.key) {
+                        Key.DirectionDown -> {
+                            moveDownAction()
+                            true
+                        }
+                        Key.DirectionLeft -> {
+                            val atStart = textFieldValue.text.isEmpty() ||
+                                (textFieldValue.selection.start == 0 && textFieldValue.selection.end == 0)
+                            if (atStart) {
+                                keyboardController?.hide()
+                                if (onMoveLeftFromStart != null) {
+                                    onMoveLeftFromStart()
+                                } else {
+                                    focusManager.moveFocus(FocusDirection.Left)
+                                }
+                                true
+                            } else {
+                                false
+                            }
+                        }
+                        Key.DirectionRight -> {
+                            val atEnd = textFieldValue.text.isNotEmpty() &&
+                                textFieldValue.selection.start == textFieldValue.text.length &&
+                                textFieldValue.selection.end == textFieldValue.text.length
+                            if (atEnd) {
+                                focusManager.moveFocus(FocusDirection.Right)
+                                true
+                            } else {
+                                false
+                            }
+                        }
+                        else -> false
+                    }
+                }
         )
         if (query.isNotEmpty()) {
             var isClearFocused by remember { mutableStateOf(false) }

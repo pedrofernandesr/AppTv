@@ -5,13 +5,14 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.unit.dp
 import com.pedro.cinetv.data.api.TmdbRepository
@@ -37,6 +38,8 @@ fun SearchScreen(
 
     val repository = remember { TmdbRepository() }
     val searchFocusRequester = remember { FocusRequester() }
+    val backFocusRequester = remember { FocusRequester() }
+    val firstResultFocusRequester = remember { FocusRequester() }
 
     LaunchedEffect(Unit) {
         delay(100)
@@ -69,12 +72,21 @@ fun SearchScreen(
             NeoButton(
                 text = "[ VOLTAR ]",
                 onClick = onBackClicked,
-                variant = NeoButtonVariant.Secondary
+                variant = NeoButtonVariant.Secondary,
+                modifier = Modifier.focusRequester(backFocusRequester)
             )
             NeoSearchField(
                 query = query,
                 onQueryChange = { query = it },
                 focusRequester = searchFocusRequester,
+                onMoveDown = {
+                    if (results.isNotEmpty()) {
+                        runCatching { firstResultFocusRequester.requestFocus() }
+                    }
+                },
+                onMoveLeftFromStart = {
+                    runCatching { backFocusRequester.requestFocus() }
+                },
                 modifier = Modifier.weight(1f)
             )
         }
@@ -125,11 +137,12 @@ fun SearchScreen(
                 contentPadding = PaddingValues(vertical = 12.dp),
                 modifier = Modifier.fillMaxSize()
             ) {
-                items(distinctResults, key = { it.uniqueKey }) { item ->
+                itemsIndexed(distinctResults, key = { _, it -> it.uniqueKey }) { index, item ->
                     NeoPosterCard(
                         posterUrl = item.fullPosterUrl,
                         title = item.displayTitle,
-                        onClick = { onItemSelected(item) }
+                        onClick = { onItemSelected(item) },
+                        modifier = if (index == 0) Modifier.focusRequester(firstResultFocusRequester) else Modifier
                     )
                 }
             }
