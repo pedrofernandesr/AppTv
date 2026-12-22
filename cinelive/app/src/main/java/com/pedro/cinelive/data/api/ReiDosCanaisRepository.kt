@@ -80,6 +80,29 @@ class ReiDosCanaisRepository(
             "espnextra" to "http://45.162.64.114/ESPN_EXTRA/index.m3u8"
         )
 
+        internal fun buildExclusiveChannelEpg(
+            ch: ReiDosEmbedsChannelItem,
+            nowSeconds: Long = System.currentTimeMillis() / 1000
+        ): ChannelEpg? {
+            val title = ch.nowPlayingTitle?.trim()
+            if (!ch.nowPlayingHasGuide || title.isNullOrBlank() || title.contains("sem guia", ignoreCase = true)) {
+                return null
+            }
+            val nextProg = ch.nextProgrammes?.firstOrNull()
+            return ChannelEpg(
+                current = EpgProgram(
+                    title = title,
+                    formattedTime = "Ao Vivo",
+                    endTime = nextProg?.startTimestamp ?: (nowSeconds + 3600)
+                ),
+                next = if (nextProg != null) EpgProgram(
+                    title = nextProg.title,
+                    startTime = nextProg.startTimestamp,
+                    endTime = nextProg.endTimestamp
+                ) else null
+            )
+        }
+
         @Volatile
         private var INSTANCE: ReiDosCanaisRepository? = null
 
@@ -222,21 +245,7 @@ class ReiDosCanaisRepository(
                         !existingIds.contains(norm)
                     }
                     .map { ch ->
-                        val nextProg = ch.nextProgrammes?.firstOrNull()
-                        val epgItem = if (!ch.nowPlayingTitle.isNullOrBlank()) {
-                            ChannelEpg(
-                                current = EpgProgram(
-                                    title = ch.nowPlayingTitle,
-                                    formattedTime = "Ao Vivo",
-                                    endTime = nextProg?.startTimestamp ?: (System.currentTimeMillis() / 1000 + 3600)
-                                ),
-                                next = if (nextProg != null) EpgProgram(
-                                    title = nextProg.title,
-                                    startTime = nextProg.startTimestamp,
-                                    endTime = nextProg.endTimestamp
-                                ) else null
-                            )
-                        } else null
+                        val epgItem = buildExclusiveChannelEpg(ch)
 
                         ChannelItem(
                             id = ch.id,
@@ -305,21 +314,7 @@ class ReiDosCanaisRepository(
             val itemType = object : com.google.gson.reflect.TypeToken<List<ReiDosEmbedsChannelItem>>() {}.type
             val channels: List<ReiDosEmbedsChannelItem> = com.google.gson.Gson().fromJson(json, itemType)
             channels.filter { it.isActive }.map { ch ->
-                val nextProg = ch.nextProgrammes?.firstOrNull()
-                val epgItem = if (!ch.nowPlayingTitle.isNullOrBlank()) {
-                    ChannelEpg(
-                        current = EpgProgram(
-                            title = ch.nowPlayingTitle,
-                            formattedTime = "Ao Vivo",
-                            endTime = nextProg?.startTimestamp ?: (System.currentTimeMillis() / 1000 + 3600)
-                        ),
-                        next = if (nextProg != null) EpgProgram(
-                            title = nextProg.title,
-                            startTime = nextProg.startTimestamp,
-                            endTime = nextProg.endTimestamp
-                        ) else null
-                    )
-                } else null
+                val epgItem = buildExclusiveChannelEpg(ch)
 
                 ChannelItem(
                     id = ch.id,
