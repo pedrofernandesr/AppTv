@@ -71,7 +71,27 @@ object PlaybackHistoryManager {
 
         // Se assistiu aos créditos finais (>92%), reseta o progresso
         if (durationMs > 0 && positionMs > (durationMs * 0.92f)) {
-            clearPlaybackPosition(context, itemId)
+            if (season > 0 && episode > 0) {
+                val epEditor = prefs.edit()
+                    .remove("${KEY_POS_PREFIX}${itemId}_s${season}_e${episode}")
+                    .remove("${KEY_DUR_PREFIX}${itemId}_s${season}_e${episode}")
+                    .remove("$KEY_POS_PREFIX$itemId")
+                    .remove("$KEY_DUR_PREFIX$itemId")
+                    .remove("$KEY_TIME_PREFIX$itemId")
+                    .putInt("${itemId}_last_season", season)
+                    .putInt("${itemId}_last_episode", episode)
+
+                try {
+                    val history = getContinueWatchingList(context).toMutableList()
+                    if (history.removeAll { it.id == itemId }) {
+                        epEditor.putString(KEY_HISTORY_ITEMS, gson.toJson(history))
+                    }
+                } catch (_: Exception) {}
+
+                epEditor.apply()
+            } else {
+                clearPlaybackPosition(context, itemId)
+            }
             return
         }
 
@@ -146,8 +166,7 @@ object PlaybackHistoryManager {
         if (itemId <= 0) return 0L
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         if (season > 0 && episode > 0) {
-            val epPos = prefs.getLong("${KEY_POS_PREFIX}${itemId}_s${season}_e${episode}", 0L)
-            if (epPos > 0) return epPos
+            return prefs.getLong("${KEY_POS_PREFIX}${itemId}_s${season}_e${episode}", 0L)
         }
         return prefs.getLong("$KEY_POS_PREFIX$itemId", 0L)
     }
@@ -156,8 +175,7 @@ object PlaybackHistoryManager {
         if (itemId <= 0) return 0L
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         if (season > 0 && episode > 0) {
-            val epDur = prefs.getLong("${KEY_DUR_PREFIX}${itemId}_s${season}_e${episode}", 0L)
-            if (epDur > 0) return epDur
+            return prefs.getLong("${KEY_DUR_PREFIX}${itemId}_s${season}_e${episode}", 0L)
         }
         return prefs.getLong("$KEY_DUR_PREFIX$itemId", 0L)
     }
