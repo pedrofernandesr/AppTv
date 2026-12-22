@@ -82,6 +82,17 @@ class ReiDosCanaisRepository(
             "espnextra" to "http://45.162.64.114/ESPN_EXTRA/index.m3u8"
         )
 
+        internal fun sortAndFilterSportsEvents(events: List<SportsEvent>): List<SportsEvent> {
+            return events
+                .filter { !it.isFinished && it.embeds.isNotEmpty() }
+                .sortedWith(
+                    compareByDescending<SportsEvent> { it.isLive }
+                        .thenByDescending { it.popular }
+                        .thenBy { it.startTimestamp ?: Long.MAX_VALUE }
+                        .thenBy { it.title.orEmpty() }
+                )
+        }
+
         internal fun buildExclusiveChannelEpg(
             ch: ReiDosEmbedsChannelItem,
             nowSeconds: Long = System.currentTimeMillis() / 1000
@@ -374,19 +385,34 @@ class ReiDosCanaisRepository(
         }
     }
 
-    suspend fun fetchLiveSports(): Result<List<SportsEvent>> = withContext(Dispatchers.IO) {
-        try {
-            val response = api.getSports("live")
-            if (response.success) {
-                Result.success(response.data)
-            } else {
-                Result.failure(Exception("Nenhum evento esportivo ao vivo"))
-            }
+    suspend fun fetchSports(status: String? = null): Result<List<SportsEvent>> = withContext(Dispatchers.IO) {
+        val primaryEvents = try {
+            val response = api.getSports(status)
+            if (response.success) sortAndFilterSportsEvents(response.data) else emptyList()
         } catch (e: Exception) {
-            AppLog.e(TAG, "Erro ao buscar esportes ao vivo", e)
-            Result.failure(e)
+            AppLog.w(TAG, "API primária de esportes falhou, tentando fallback", e)
+            emptyList()
         }
+
+        if (primaryEvents.isNotEmpty()) {
+            return@withContext Result.success(primaryEvents)
+        }
+
+        if (fallbackApi != null) {
+            try {
+                val response = fallbackApi.getSports(status)
+                if (response.success) {
+                    return@withContext Result.success(sortAndFilterSportsEvents(response.data))
+                }
+            } catch (e: Exception) {
+                AppLog.w(TAG, "API fallback de esportes offline", e)
+            }
+        }
+
+        Result.success(emptyList())
     }
+
+    suspend fun fetchLiveSports(): Result<List<SportsEvent>> = fetchSports("live")
 
     /**
      * Resolve a URL de stream do canal.

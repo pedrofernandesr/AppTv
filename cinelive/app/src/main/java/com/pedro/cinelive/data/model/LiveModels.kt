@@ -84,14 +84,70 @@ data class ReiDosEmbedsProgramItem(
     @SerializedName("end_timestamp") val endTimestamp: Long? = null
 )
 
+data class SportsTeam(
+    @SerializedName("name") val name: String? = null,
+    @SerializedName("logo") val logo: String? = null
+)
+
+data class SportsTeams(
+    @SerializedName("home") val home: SportsTeam? = null,
+    @SerializedName("away") val away: SportsTeam? = null
+)
+
 data class SportsEvent(
     @SerializedName("id") val id: String? = null,
     @SerializedName("title") val title: String? = null,
+    @SerializedName("description") val description: String? = null,
+    @SerializedName("category") val category: String? = null,
     @SerializedName("competition") val competition: String? = null,
     @SerializedName("start_time") val startTime: String? = null,
+    @SerializedName("start_timestamp") val startTimestamp: Long? = null,
+    @SerializedName("status") val status: String? = null,
+    @SerializedName("popular") val popular: Boolean = false,
     @SerializedName("poster") val poster: String? = null,
+    @SerializedName("teams") val teams: SportsTeams? = null,
     @SerializedName("embeds") val embeds: List<ChannelEmbed> = emptyList()
-)
+) {
+    val isLive: Boolean
+        get() = status.equals("live", ignoreCase = true)
+
+    val isFinished: Boolean
+        get() = status.equals("finished", ignoreCase = true)
+
+    fun formattedStartHour(): String {
+        val raw = startTime?.trim().orEmpty()
+        if (raw.length >= 16 && raw[10] == ' ') {
+            return raw.substring(11, 16)
+        }
+        val ts = startTimestamp
+        if (ts != null && ts > 0L) {
+            val fmt = java.text.SimpleDateFormat("HH:mm", java.util.Locale("pt", "BR"))
+            return fmt.format(java.util.Date(ts * 1000L))
+        }
+        return "--:--"
+    }
+
+    fun toChannelItem(): ChannelItem {
+        val eventId = id?.takeIf { it.isNotBlank() } ?: "sport_${title.hashCode()}"
+        val displayTitle = title?.takeIf { it.isNotBlank() } ?: "Evento Esportivo"
+        val badgePrefix = if (isLive) "AO VIVO" else formattedStartHour()
+        val comp = competition?.takeIf { it.isNotBlank() } ?: category ?: "Esportes"
+        return ChannelItem(
+            id = "sport_$eventId",
+            name = displayTitle,
+            description = description ?: "$badgePrefix // $comp",
+            logoUrl = poster ?: teams?.home?.logo,
+            category = comp,
+            embeds = embeds,
+            epg = ChannelEpg(
+                current = EpgProgram(
+                    title = "$badgePrefix // $comp",
+                    formattedTime = if (isLive) "Transmissão Ao Vivo" else "Início às ${formattedStartHour()}"
+                )
+            )
+        )
+    }
+}
 
 enum class StreamType {
     DIRECT_M3U8,

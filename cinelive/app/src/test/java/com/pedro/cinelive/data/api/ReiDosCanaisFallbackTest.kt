@@ -26,7 +26,7 @@ class ReiDosCanaisFallbackTest {
         val primaryApi = object : ReiDosCanaisApi {
             override suspend fun getCategories(): CategoriesResponse = throw IOException("522 timeout")
             override suspend fun getChannels(category: String?): ChannelsResponse = throw IOException("522 timeout")
-            override suspend fun getSports(status: String): SportsResponse = throw IOException("522 timeout")
+            override suspend fun getSports(status: String?): SportsResponse = throw IOException("522 timeout")
         }
         val fallbackApi = object : ReiDosCanaisApi {
             override suspend fun getCategories(): CategoriesResponse =
@@ -40,7 +40,7 @@ class ReiDosCanaisFallbackTest {
                 )
             }
 
-            override suspend fun getSports(status: String): SportsResponse =
+            override suspend fun getSports(status: String?): SportsResponse =
                 SportsResponse(success = true, data = emptyList())
         }
 
@@ -58,7 +58,7 @@ class ReiDosCanaisFallbackTest {
         val primaryApi = object : ReiDosCanaisApi {
             override suspend fun getCategories(): CategoriesResponse = throw IOException("timeout")
             override suspend fun getChannels(category: String?): ChannelsResponse = throw IOException("timeout")
-            override suspend fun getSports(status: String): SportsResponse = throw IOException("timeout")
+            override suspend fun getSports(status: String?): SportsResponse = throw IOException("timeout")
         }
         val fallbackApi = object : ReiDosCanaisApi {
             override suspend fun getCategories(): CategoriesResponse {
@@ -72,7 +72,7 @@ class ReiDosCanaisFallbackTest {
             override suspend fun getChannels(category: String?): ChannelsResponse =
                 ChannelsResponse(success = true, data = emptyList())
 
-            override suspend fun getSports(status: String): SportsResponse =
+            override suspend fun getSports(status: String?): SportsResponse =
                 SportsResponse(success = true, data = emptyList())
         }
 

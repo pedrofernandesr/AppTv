@@ -36,6 +36,7 @@ import coil.request.ImageRequest
 import com.pedro.cinelive.data.epg.DynamicEpgProvider
 import com.pedro.cinelive.data.model.CategoryItem
 import com.pedro.cinelive.data.model.ChannelItem
+import com.pedro.cinelive.data.model.SportsEvent
 import com.pedro.cinelive.ui.theme.NeoColors
 import com.pedro.cinelive.ui.theme.NeoDimens
 import com.pedro.cinelive.ui.theme.NeoMotion
@@ -235,6 +236,7 @@ fun NeoCategoryChip(
 @Composable
 fun NeoEpgBanner(
     channel: ChannelItem,
+    embedIndex: Int = 0,
     modifier: Modifier = Modifier
 ) {
     Box(
@@ -337,6 +339,19 @@ fun NeoEpgBanner(
                         text = "A SEGUIR: ${activeEpg.nextTitle.uppercase()}$nextSuffix",
                         style = NeoType.EpgTime,
                         color = NeoColors.TextMuted
+                    )
+                }
+
+                if (channel.embeds.size > 1) {
+                    val activeEmbed = channel.embeds.getOrNull(embedIndex)
+                    val providerLabel = activeEmbed?.provider?.takeIf { it.isNotBlank() } ?: "Principal"
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = "SINAL ${embedIndex + 1}/${channel.embeds.size}: ${providerLabel.uppercase()}",
+                        style = NeoType.Badge,
+                        color = NeoColors.Yellow,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -504,6 +519,233 @@ fun NeoCatalogCard(
     }
 }
 
+@Composable
+fun NeoSportsDrawerCard(
+    event: SportsEvent,
+    isCurrent: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var isFocused by remember { mutableStateOf(false) }
+
+    NeoCard(
+        onClick = onClick,
+        isSelected = isCurrent,
+        modifier = modifier
+            .fillMaxWidth()
+            .height(78.dp)
+            .onFocusChanged { isFocused = it.isFocused }
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 12.dp, vertical = 6.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(64.dp, 48.dp)
+                    .background(Color.Black, RectangleShape)
+                    .border(1.dp, if (isFocused) NeoColors.Navy else NeoColors.BorderRest, RectangleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                val imgUrl = event.poster ?: event.teams?.home?.logo
+                if (!imgUrl.isNullOrBlank()) {
+                    val context = LocalContext.current
+                    val req = remember(imgUrl) {
+                        ImageRequest.Builder(context)
+                            .data(imgUrl)
+                            .size(160, 120)
+                            .build()
+                    }
+                    AsyncImage(
+                        model = req,
+                        contentDescription = event.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    Text(
+                        text = "ESP",
+                        style = NeoType.Badge.copy(letterSpacing = 0.sp),
+                        color = NeoColors.Yellow
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.width(10.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .background(if (event.isLive) NeoColors.Red else NeoColors.SurfaceFocused, RectangleShape)
+                            .border(1.dp, if (event.isLive) NeoColors.Red else NeoColors.Yellow, RectangleShape)
+                            .padding(horizontal = 5.dp, vertical = 1.dp)
+                    ) {
+                        Text(
+                            text = if (event.isLive) "AO VIVO" else event.formattedStartHour(),
+                            style = NeoType.Badge.copy(fontSize = 14.sp, letterSpacing = 0.sp),
+                            color = if (event.isLive) Color.White else NeoColors.Yellow,
+                            maxLines = 1
+                        )
+                    }
+                    if (event.embeds.size > 1) {
+                        Text(
+                            text = "[ ${event.embeds.size} SINAIS ]",
+                            style = NeoType.Badge.copy(fontSize = 14.sp, letterSpacing = 0.sp),
+                            color = if (isFocused) NeoColors.Navy else NeoColors.TextMuted,
+                            maxLines = 1
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = (event.title ?: "Evento Esportivo").uppercase(),
+                    style = NeoType.CardTitle.copy(fontSize = 14.sp, lineHeight = 17.sp),
+                    color = if (isFocused) NeoColors.Navy else NeoColors.TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = (event.competition ?: event.category ?: "Esportes"),
+                    style = NeoType.EpgTime.copy(fontSize = 14.sp, lineHeight = 16.sp, letterSpacing = 0.sp),
+                    color = if (isFocused) NeoColors.Navy.copy(alpha = 0.85f) else NeoColors.TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun NeoSportsCatalogCard(
+    event: SportsEvent,
+    isCurrent: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var isFocused by remember { mutableStateOf(false) }
+
+    Box(
+        modifier = modifier
+            .zIndex(if (isFocused) 2f else 0f)
+            .drawBehind {
+                if (isFocused) {
+                    drawRect(
+                        color = NeoColors.Yellow,
+                        topLeft = Offset(NeoDimens.ShadowFocus.toPx(), NeoDimens.ShadowFocus.toPx()),
+                        size = size
+                    )
+                }
+            }
+            .background(
+                if (isFocused) NeoColors.SurfaceFocused else if (isCurrent) NeoColors.Surface else NeoColors.Bg,
+                RectangleShape
+            )
+            .border(
+                width = if (isFocused) NeoDimens.BorderFocus else if (isCurrent) 2.dp else NeoDimens.BorderRest,
+                color = if (isFocused || isCurrent) NeoColors.Yellow else NeoColors.BorderRest,
+                shape = RectangleShape
+            )
+            .onFocusChanged { isFocused = it.isFocused }
+            .clickable(onClick = onClick)
+            .padding(6.dp)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(82.dp)
+                    .background(Color.Black, RectangleShape)
+                    .border(1.dp, if (isFocused) NeoColors.Yellow else NeoColors.BorderRest, RectangleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                val imgUrl = event.poster ?: event.teams?.home?.logo
+                if (!imgUrl.isNullOrBlank()) {
+                    val context = LocalContext.current
+                    val req = remember(imgUrl) {
+                        ImageRequest.Builder(context)
+                            .data(imgUrl)
+                            .size(280, 158)
+                            .build()
+                    }
+                    AsyncImage(
+                        model = req,
+                        contentDescription = event.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    Text(
+                        text = (event.category ?: "ESPORTE").uppercase(),
+                        style = NeoType.Badge,
+                        color = NeoColors.Yellow
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .background(if (event.isLive) NeoColors.Red else NeoColors.Bg.copy(alpha = 0.90f), RectangleShape)
+                        .border(1.dp, if (event.isLive) NeoColors.Red else NeoColors.Yellow, RectangleShape)
+                        .padding(horizontal = 5.dp, vertical = 2.dp)
+                ) {
+                    Text(
+                        text = if (event.isLive) "AO VIVO" else event.formattedStartHour(),
+                        style = NeoType.Badge.copy(fontSize = 14.sp, letterSpacing = 0.sp),
+                        color = if (event.isLive) Color.White else NeoColors.Yellow,
+                        maxLines = 1
+                    )
+                }
+
+                if (event.embeds.size > 1) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .background(NeoColors.Bg.copy(alpha = 0.90f), RectangleShape)
+                            .border(1.dp, NeoColors.BorderRest, RectangleShape)
+                            .padding(horizontal = 4.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = "${event.embeds.size} SINAIS",
+                            style = NeoType.Badge.copy(fontSize = 14.sp, letterSpacing = 0.sp),
+                            color = NeoColors.TextPrimary,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            Text(
+                text = (event.title ?: "Evento Esportivo").uppercase(),
+                style = NeoType.CardTitle.copy(fontSize = 14.sp, lineHeight = 18.sp),
+                color = if (isFocused) NeoColors.Yellow else NeoColors.TextPrimary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+
+            Text(
+                text = (event.competition ?: event.category ?: "Esportes"),
+                style = NeoType.EpgTime.copy(fontSize = 14.sp, lineHeight = 16.sp, letterSpacing = 0.sp),
+                color = if (isFocused) NeoColors.TextPrimary else NeoColors.TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
 /**
  * Visualização completa em Grade/Catálogo (tabela de filmes e séries)
  */
@@ -517,7 +759,10 @@ fun NeoCatalogGridOverlay(
     onChannelSelect: (ChannelItem) -> Unit,
     onClose: () -> Unit = {},
     modifier: Modifier = Modifier,
-    firstFocusRequester: FocusRequester? = null
+    firstFocusRequester: FocusRequester? = null,
+    sportsEvents: List<SportsEvent> = emptyList(),
+    onSportsEventSelect: (SportsEvent) -> Unit = {},
+    isSportsSelected: Boolean = false
 ) {
     val gridFirstCardFocusRequester = remember { FocusRequester() }
     var isCloseFocused by remember { mutableStateOf(false) }
@@ -535,8 +780,13 @@ fun NeoCatalogGridOverlay(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
+            val headerLabel = if (isSportsSelected) {
+                "ESPORTES // ${sportsEvents.size} EVENTOS"
+            } else {
+                "CINELIVE // ${channels.size} CANAIS"
+            }
             Text(
-                text = "CINELIVE // ${channels.size} CANAIS",
+                text = headerLabel,
                 style = NeoType.Section.copy(fontSize = 17.sp),
                 color = NeoColors.Yellow,
                 maxLines = 1
@@ -593,6 +843,7 @@ fun NeoCatalogGridOverlay(
         Spacer(modifier = Modifier.height(10.dp))
 
         // Filtro de Categorias em Linha com margem de rolagem
+        val hasItems = if (isSportsSelected) sportsEvents.isNotEmpty() else channels.isNotEmpty()
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             contentPadding = PaddingValues(end = 36.dp),
@@ -606,7 +857,7 @@ fun NeoCatalogGridOverlay(
                     modifier = Modifier
                         .then(if (index == 0 && firstFocusRequester != null) Modifier.focusRequester(firstFocusRequester) else Modifier)
                         .focusProperties {
-                            if (channels.isNotEmpty()) {
+                            if (hasItems) {
                                 down = gridFirstCardFocusRequester
                             }
                         }
@@ -616,7 +867,7 @@ fun NeoCatalogGridOverlay(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        // Grade de Canais (4 colunas para TV) ajustada para caber 2 linhas completas na viewport
+        // Grade de Canais ou Eventos Esportivos (4 colunas para TV)
         LazyVerticalGrid(
             columns = GridCells.Fixed(4),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -624,20 +875,38 @@ fun NeoCatalogGridOverlay(
             contentPadding = PaddingValues(bottom = 16.dp),
             modifier = Modifier.weight(1f)
         ) {
-            itemsIndexed(channels, key = { _, it -> it.id }) { index, ch ->
-                NeoCatalogCard(
-                    channel = ch,
-                    isCurrent = ch.id == currentChannel?.id,
-                    onClick = { onChannelSelect(ch) },
-                    modifier = Modifier
-                        .height(174.dp)
-                        .then(if (index == 0) Modifier.focusRequester(gridFirstCardFocusRequester) else Modifier)
-                        .then(
-                            if (index < 4 && firstFocusRequester != null) {
-                                Modifier.focusProperties { up = firstFocusRequester }
-                            } else Modifier
-                        )
-                )
+            if (isSportsSelected) {
+                itemsIndexed(sportsEvents, key = { idx, ev -> ev.id ?: "ev_$idx" }) { index, ev ->
+                    NeoSportsCatalogCard(
+                        event = ev,
+                        isCurrent = currentChannel?.id == "sport_${ev.id}",
+                        onClick = { onSportsEventSelect(ev) },
+                        modifier = Modifier
+                            .height(174.dp)
+                            .then(if (index == 0) Modifier.focusRequester(gridFirstCardFocusRequester) else Modifier)
+                            .then(
+                                if (index < 4 && firstFocusRequester != null) {
+                                    Modifier.focusProperties { up = firstFocusRequester }
+                                } else Modifier
+                            )
+                    )
+                }
+            } else {
+                itemsIndexed(channels, key = { _, it -> it.id }) { index, ch ->
+                    NeoCatalogCard(
+                        channel = ch,
+                        isCurrent = ch.id == currentChannel?.id,
+                        onClick = { onChannelSelect(ch) },
+                        modifier = Modifier
+                            .height(174.dp)
+                            .then(if (index == 0) Modifier.focusRequester(gridFirstCardFocusRequester) else Modifier)
+                            .then(
+                                if (index < 4 && firstFocusRequester != null) {
+                                    Modifier.focusProperties { up = firstFocusRequester }
+                                } else Modifier
+                            )
+                    )
+                }
             }
         }
     }

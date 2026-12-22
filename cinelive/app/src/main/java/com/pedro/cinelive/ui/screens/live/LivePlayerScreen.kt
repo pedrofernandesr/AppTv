@@ -78,6 +78,7 @@ import com.pedro.cinelive.ui.components.NeoCatalogGridOverlay
 import com.pedro.cinelive.ui.components.NeoCategoryChip
 import com.pedro.cinelive.ui.components.NeoChannelCard
 import com.pedro.cinelive.ui.components.NeoEpgBanner
+import com.pedro.cinelive.ui.components.NeoSportsDrawerCard
 import com.pedro.cinelive.ui.theme.NeoColors
 import com.pedro.cinelive.ui.theme.NeoDimens
 import com.pedro.cinelive.ui.theme.NeoType
@@ -168,7 +169,10 @@ fun LivePlayerScreen(
     val selectedCategory by viewModel.selectedCategory.collectAsState()
     val channels by viewModel.channels.collectAsState()
     val currentChannel by viewModel.currentChannel.collectAsState()
+    val currentEmbedIndex by viewModel.currentEmbedIndex.collectAsState()
+    val sportsEvents by viewModel.sportsEvents.collectAsState()
     val currentStream by viewModel.currentStream.collectAsState()
+    val isSportsSelected = selectedCategory?.id == LiveViewModel.SPORTS_CATEGORY_ID
     val isDrawerOpen by viewModel.isDrawerOpen.collectAsState()
     val isCatalogGridOpen by viewModel.isCatalogGridOpen.collectAsState()
     val isEpgBannerVisible by viewModel.isEpgBannerVisible.collectAsState()
@@ -215,7 +219,9 @@ fun LivePlayerScreen(
                             seekToDefaultPosition()
                             prepare()
                         } else {
-                            exoPlayerError = "Falha na reprodução do stream (${error.errorCodeName})"
+                            if (!viewModel.tryNextEmbed()) {
+                                exoPlayerError = "Falha na reprodução do stream (${error.errorCodeName})"
+                            }
                         }
                     }
                     override fun onPlaybackStateChanged(playbackState: Int) {
@@ -649,6 +655,20 @@ fun LivePlayerScreen(
                                     style = NeoType.Body,
                                     color = NeoColors.TextPrimary
                                 )
+                                if ((currentChannel?.embeds?.size ?: 0) > 1) {
+                                    var isRetryFocused by remember { mutableStateOf(false) }
+                                    NeoCard(
+                                        onClick = { viewModel.tryNextEmbed() },
+                                        modifier = Modifier.onFocusChanged { isRetryFocused = it.isFocused }
+                                    ) {
+                                        Text(
+                                            text = "[ TROCAR SERVIDOR ]",
+                                            style = NeoType.Badge,
+                                            color = if (isRetryFocused) NeoColors.Navy else NeoColors.Yellow,
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -1045,7 +1065,9 @@ fun LivePlayerScreen(
                                         super.onReceivedError(view, request, error)
                                         if (request?.isForMainFrame == true) {
                                             AppLog.e("CineLiveWeb", "onReceivedError no frame principal: url=${request.url}, errorCode=${error?.errorCode}, desc=${error?.description}", debugOnly = true)
-                                            webViewError = "Sinal indisponível temporariamente no servidor"
+                                            if (!viewModel.tryNextEmbed()) {
+                                                webViewError = "Sinal indisponível temporariamente no servidor"
+                                            }
                                         }
                                     }
 
@@ -1231,6 +1253,20 @@ fun LivePlayerScreen(
                                     style = NeoType.Body,
                                     color = NeoColors.TextPrimary
                                 )
+                                if ((currentChannel?.embeds?.size ?: 0) > 1) {
+                                    var isRetryFocused by remember { mutableStateOf(false) }
+                                    NeoCard(
+                                        onClick = { viewModel.tryNextEmbed() },
+                                        modifier = Modifier.onFocusChanged { isRetryFocused = it.isFocused }
+                                    ) {
+                                        Text(
+                                            text = "[ TROCAR SERVIDOR ]",
+                                            style = NeoType.Badge,
+                                            color = if (isRetryFocused) NeoColors.Navy else NeoColors.Yellow,
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -1309,7 +1345,7 @@ fun LivePlayerScreen(
                 .zIndex(2f)
         ) {
             currentChannel?.let { channel ->
-                NeoEpgBanner(channel = channel)
+                NeoEpgBanner(channel = channel, embedIndex = currentEmbedIndex)
             }
         }
 
@@ -1337,9 +1373,14 @@ fun LivePlayerScreen(
                     )
                     .padding(top = NeoDimens.SafeV, bottom = NeoDimens.SafeV, start = 20.dp, end = 20.dp)
             ) {
-                // Cabeçalho do Menu com contagem total de canais
+                // Cabeçalho do Menu com contagem total de canais ou eventos
+                val drawerHeader = if (isSportsSelected) {
+                    "ESPORTES // ${sportsEvents.size} EVENTOS"
+                } else {
+                    "GUIA // ${channels.size} CANAIS"
+                }
                 Text(
-                    text = "GUIA // ${channels.size} CANAIS",
+                    text = drawerHeader,
                     style = NeoType.CardTitle,
                     color = NeoColors.Yellow,
                     maxLines = 1,
@@ -1391,19 +1432,29 @@ fun LivePlayerScreen(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                // Lista de Canais da Categoria
+                // Lista de Canais ou Eventos Esportivos da Categoria
                 LazyColumn(
                     state = channelListState,
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     contentPadding = PaddingValues(bottom = 16.dp),
                     modifier = Modifier.weight(1f)
                 ) {
-                    items(channels, key = { it.id }) { ch ->
-                        NeoChannelCard(
-                            channel = ch,
-                            isCurrent = ch.id == currentChannel?.id,
-                            onClick = { viewModel.selectChannel(ch) }
-                        )
+                    if (isSportsSelected) {
+                        itemsIndexed(sportsEvents, key = { idx, ev -> ev.id ?: "ev_$idx" }) { _, ev ->
+                            NeoSportsDrawerCard(
+                                event = ev,
+                                isCurrent = currentChannel?.id == "sport_${ev.id}",
+                                onClick = { viewModel.selectSportsEvent(ev) }
+                            )
+                        }
+                    } else {
+                        items(channels, key = { it.id }) { ch ->
+                            NeoChannelCard(
+                                channel = ch,
+                                isCurrent = ch.id == currentChannel?.id,
+                                onClick = { viewModel.selectChannel(ch) }
+                            )
+                        }
                     }
                 }
 
@@ -1447,6 +1498,12 @@ fun LivePlayerScreen(
                 },
                 onClose = { viewModel.closeCatalogGrid() },
                 firstFocusRequester = catalogFocusRequester,
+                sportsEvents = sportsEvents,
+                onSportsEventSelect = {
+                    viewModel.selectSportsEvent(it)
+                    viewModel.closeCatalogGrid()
+                },
+                isSportsSelected = isSportsSelected,
                 modifier = Modifier.fillMaxSize()
             )
         }

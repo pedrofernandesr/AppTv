@@ -91,7 +91,7 @@ class ReiDosCanaisRepositoryEpgTest {
                     data = listOf(ChannelItem(id = "sbt", name = "SBT", category = "Canais Abertos"))
                 )
 
-            override suspend fun getSports(status: String): SportsResponse =
+            override suspend fun getSports(status: String?): SportsResponse =
                 SportsResponse(success = true, data = emptyList())
         }
         val embedsApi = object : ReiDosEmbedsApi {

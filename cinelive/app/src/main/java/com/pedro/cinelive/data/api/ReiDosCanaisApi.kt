@@ -19,7 +19,7 @@ interface ReiDosCanaisApi {
 
     @GET("sports")
     suspend fun getSports(
-        @Query("status") status: String = "live"
+        @Query("status") status: String? = null
     ): SportsResponse
 }
 

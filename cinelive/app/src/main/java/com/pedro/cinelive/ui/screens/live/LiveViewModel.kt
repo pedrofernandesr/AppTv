@@ -7,6 +7,7 @@ import com.pedro.cinelive.data.local.ChannelPreferences
 import com.pedro.cinelive.data.model.CategoryItem
 import com.pedro.cinelive.data.model.ChannelItem
 import com.pedro.cinelive.data.model.ResolvedStream
+import com.pedro.cinelive.data.model.SportsEvent
 import com.pedro.cinelive.util.AppLog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -28,6 +29,8 @@ class LiveViewModel(
     companion object {
         private const val TAG = "LiveViewModel"
         private const val ALL_CHANNELS_CAT = "Todos os Canais"
+        const val SPORTS_CATEGORY_ID = -1
+        const val SPORTS_CATEGORY_NAME = "Esportes Ao Vivo"
     }
 
     private val _allChannels = MutableStateFlow<List<ChannelItem>>(emptyList())
@@ -43,6 +46,12 @@ class LiveViewModel(
 
     private val _currentChannel = MutableStateFlow<ChannelItem?>(null)
     val currentChannel: StateFlow<ChannelItem?> = _currentChannel.asStateFlow()
+
+    private val _currentEmbedIndex = MutableStateFlow(0)
+    val currentEmbedIndex: StateFlow<Int> = _currentEmbedIndex.asStateFlow()
+
+    private val _sportsEvents = MutableStateFlow<List<SportsEvent>>(emptyList())
+    val sportsEvents: StateFlow<List<SportsEvent>> = _sportsEvents.asStateFlow()
 
     private val _currentStream = MutableStateFlow<ResolvedStream?>(null)
     val currentStream: StateFlow<ResolvedStream?> = _currentStream.asStateFlow()
@@ -75,14 +84,18 @@ class LiveViewModel(
             AppLog.d(TAG, "isLoading: true (iniciando carga de dados)")
             _errorMessage.value = null
 
-            // 1. Busca catálogo completo e categorias em paralelo para acelerar o boot na TV
-            val (chanResult, catResult) = coroutineScope {
+            // 1. Busca catálogo completo, categorias e eventos esportivos em paralelo para acelerar o boot na TV
+            val (chanResult, catResult, sportsResult) = coroutineScope {
                 val chanDef = async { repository.fetchChannels(null) }
                 val catDef = async { repository.fetchCategories() }
-                Pair(chanDef.await(), catDef.await())
+                val sportsDef = async { repository.fetchSports(null) }
+                Triple(chanDef.await(), catDef.await(), sportsDef.await())
             }
             val allChans = chanResult.getOrDefault(emptyList())
             _allChannels.value = allChans
+
+            val loadedSports = sportsResult.getOrDefault(emptyList())
+            _sportsEvents.value = loadedSports
 
             if (chanResult.isFailure && allChans.isEmpty()) {
                 _errorMessage.value = "Falha ao carregar lista de canais. Verifique sua conexão."
@@ -94,9 +107,12 @@ class LiveViewModel(
             // 2. Categorias retornadas em paralelo
             val rawCategories = if (catResult.isSuccess) catResult.getOrDefault(emptyList()) else emptyList()
 
-            // 3. Monta lista de categorias com "Todos os Canais" e "Filmes e Séries" em destaque
+            // 3. Monta lista de categorias com "Todos os Canais", "Esportes Ao Vivo" (se houver jogos) e "Filmes e Séries"
             val orderedCategories = mutableListOf<CategoryItem>()
             orderedCategories.add(CategoryItem(id = 0, name = ALL_CHANNELS_CAT))
+            if (loadedSports.isNotEmpty()) {
+                orderedCategories.add(CategoryItem(id = SPORTS_CATEGORY_ID, name = SPORTS_CATEGORY_NAME))
+            }
 
             val priorityOrder = listOf(
                 "Filmes e Séries",
@@ -154,36 +170,43 @@ class LiveViewModel(
         _selectedCategory.value = category
 
         val all = _allChannels.value
-        _channels.value = if (category.id == 0) {
-            all
-        } else {
-            all.filter { it.category.equals(category.name, ignoreCase = true) }
+        _channels.value = when (category.id) {
+            0 -> all
+            SPORTS_CATEGORY_ID -> _sportsEvents.value.map { it.toChannelItem() }
+            else -> all.filter { it.category.equals(category.name, ignoreCase = true) }
         }
     }
 
-    fun selectChannel(channel: ChannelItem) {
-        // Persiste imediatamente o último canal assistido para restaurar no próximo início
-        ChannelPreferences.saveLastChannelId(channel.id)
+    fun selectSportsEvent(event: SportsEvent) {
+        selectChannel(event.toChannelItem(), embedIndex = 0)
+    }
 
-        if (_currentChannel.value?.id == channel.id && _currentStream.value != null) {
+    fun selectChannel(channel: ChannelItem, embedIndex: Int = 0) {
+        // Persiste imediatamente o último canal assistido (ignora eventos temporários de esporte)
+        if (!channel.id.startsWith("sport_")) {
+            ChannelPreferences.saveLastChannelId(channel.id)
+        }
+
+        if (_currentChannel.value?.id == channel.id && _currentEmbedIndex.value == embedIndex && _currentStream.value != null) {
             _isDrawerOpen.value = false
             _isCatalogGridOpen.value = false
             showEpgBanner(5000L)
             return
         }
         _currentChannel.value = channel
+        _currentEmbedIndex.value = embedIndex
         _errorMessage.value = null
         _isDrawerOpen.value = false
         _isCatalogGridOpen.value = false
         _isLoading.value = true
-        AppLog.d(TAG, "isLoading: true (sintonizando: ${channel.name})")
+        AppLog.d(TAG, "isLoading: true (sintonizando: ${channel.name}, embedIndex=$embedIndex)")
         showEpgBanner(5000L)
 
         // Cancela resolução anterior e inicia a nova com tratamento seguro de concorrência
         streamResolveJob?.cancel()
         streamResolveJob = viewModelScope.launch {
             try {
-                val stream = repository.resolveStream(channel)
+                val stream = repository.resolveStream(channel, embedIndex)
                 _currentStream.value = stream
                 _errorMessage.value = null
             } catch (e: CancellationException) {
@@ -200,6 +223,17 @@ class LiveViewModel(
                 }
             }
         }
+    }
+
+    fun tryNextEmbed(): Boolean {
+        val channel = _currentChannel.value ?: return false
+        val nextIndex = _currentEmbedIndex.value + 1
+        if (nextIndex < channel.embeds.size) {
+            AppLog.d(TAG, "Tentando servidor alternativo ${nextIndex + 1}/${channel.embeds.size} para ${channel.name}")
+            selectChannel(channel, embedIndex = nextIndex)
+            return true
+        }
+        return false
     }
 
     fun nextChannel() {
