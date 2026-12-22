@@ -172,7 +172,6 @@ class LiveViewModel(
             return
         }
         _currentChannel.value = channel
-        _currentStream.value = null // Limpa stream anterior para evitar exibir vídeo antigo com nome novo
         _errorMessage.value = null
         _isDrawerOpen.value = false
         _isCatalogGridOpen.value = false

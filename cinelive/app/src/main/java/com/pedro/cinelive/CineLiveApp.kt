@@ -26,7 +26,7 @@ class CineLiveApp : Application(), ImageLoaderFactory {
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_MODERATE) {
             imageLoaderInstance?.memoryCache?.clear()
         }
     }
@@ -42,17 +42,18 @@ class CineLiveApp : Application(), ImageLoaderFactory {
             .okHttpClient(okHttpClient)
             .memoryCache {
                 MemoryCache.Builder(this)
-                    .maxSizePercent(0.08) // Reduzido de 25% para 8% para aliviar consumo de RAM na TV
+                    .maxSizePercent(0.05) // Otimizado para Smart TV de ~918 MB RAM
                     .build()
             }
             .diskCache {
                 DiskCache.Builder()
                     .directory(cacheDir.resolve("image_cache"))
-                    .maxSizeBytes(12L * 1024 * 1024) // Reduzido de 100 MB para 12 MB
+                    .maxSizeBytes(8L * 1024 * 1024)
                     .build()
             }
             .respectCacheHeaders(false)
             .crossfade(false)
+            .allowRgb565(true)
             .build()
 
         imageLoaderInstance = loader

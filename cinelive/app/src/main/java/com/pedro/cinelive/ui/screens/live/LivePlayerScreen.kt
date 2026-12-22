@@ -46,10 +46,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -405,8 +407,22 @@ fun LivePlayerScreen(
         modifier = modifier
             .fillMaxSize()
             .background(NeoColors.Bg)
+            .onPreviewKeyEvent { keyEvent ->
+                if (keyEvent.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_MENU) {
+                    if (keyEvent.type == KeyEventType.KeyDown && keyEvent.nativeKeyEvent.repeatCount == 0) {
+                        when {
+                            isCatalogGridOpen -> viewModel.closeCatalogGrid()
+                            isDrawerOpen -> viewModel.closeDrawer()
+                            else -> viewModel.openDrawer()
+                        }
+                    }
+                    // Consome KeyDown e KeyUp para impedir vazamento ao Activity / TCL_IME
+                    return@onPreviewKeyEvent true
+                }
+                false
+            }
             .focusRequester(rootFocusRequester)
-            .focusable()
+            .focusable(enabled = !isDrawerOpen && !isCatalogGridOpen)
             .onKeyEvent { keyEvent ->
                 var isShortCenterRelease = false
                 val isCenterKey = keyEvent.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_DPAD_CENTER ||
@@ -466,7 +482,7 @@ fun LivePlayerScreen(
                             viewModel.previousChannel()
                             true
                         }
-                        KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_MENU -> {
+                        KeyEvent.KEYCODE_DPAD_LEFT -> {
                             viewModel.openDrawer()
                             true
                         }
@@ -642,6 +658,8 @@ fun LivePlayerScreen(
                 val loadStreamInWebView = { wv: WebView, stream: ResolvedStream ->
                     if (wv.tag != stream.url) {
                         wv.tag = stream.url
+                        framePlayingMap.clear()
+                        webViewError = null
                         val headers = if (stream.headers.isNotEmpty()) {
                             stream.headers
                         } else if (stream.url.contains("rdembed", ignoreCase = true)) {
@@ -759,8 +777,11 @@ fun LivePlayerScreen(
                                             console.log('[CineFrameInjection] Injected into: ' + location.href);
 
                                             var hasAutoPlayed = false;
+                                            var lastNotifiedPlaying = null;
 
                                             function notifyBridge(isPlaying) {
+                                                if (lastNotifiedPlaying === isPlaying) return;
+                                                lastNotifiedPlaying = isPlaying;
                                                 try {
                                                     if (window.CineBridge && typeof window.CineBridge.postMessage === 'function') {
                                                         window.CineBridge.postMessage(JSON.stringify({ action: 'setVideoPlaying', playing: isPlaying }));
@@ -1318,12 +1339,14 @@ fun LivePlayerScreen(
             ) {
                 // Cabeçalho do Menu com contagem total de canais
                 Text(
-                    text = "CINELIVE // GUIA [ ${channels.size} CANAIS ]",
-                    style = NeoType.Section,
-                    color = NeoColors.Yellow
+                    text = "GUIA // ${channels.size} CANAIS",
+                    style = NeoType.CardTitle,
+                    color = NeoColors.Yellow,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
 
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
                 // Fileira de Categorias
                 LazyRow(
@@ -1340,14 +1363,16 @@ fun LivePlayerScreen(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
                 // Botão de atalho para alternar para a grade estilo catálogo
+                var isGridBtnFocused by remember { mutableStateOf(false) }
                 NeoCard(
                     onClick = { viewModel.openCatalogGrid() },
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(44.dp)
+                        .onFocusChanged { isGridBtnFocused = it.isFocused }
                 ) {
                     Row(
                         modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
@@ -1356,8 +1381,10 @@ fun LivePlayerScreen(
                     ) {
                         Text(
                             text = "[ ABRIR CATÁLOGO EM GRADE ]",
-                            style = NeoType.CardTitle.copy(fontSize = 12.sp),
-                            color = NeoColors.Yellow
+                            style = NeoType.Badge,
+                            color = if (isGridBtnFocused) NeoColors.Navy else NeoColors.Yellow,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -1368,7 +1395,7 @@ fun LivePlayerScreen(
                 LazyColumn(
                     state = channelListState,
                     verticalArrangement = Arrangement.spacedBy(8.dp),
-                    contentPadding = PaddingValues(bottom = 20.dp),
+                    contentPadding = PaddingValues(bottom = 16.dp),
                     modifier = Modifier.weight(1f)
                 ) {
                     items(channels, key = { it.id }) { ch ->
@@ -1384,12 +1411,14 @@ fun LivePlayerScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 10.dp)
+                        .padding(top = 8.dp)
                 ) {
                     Text(
-                        text = "[ D-PAD: NAVEGAR // OK: ASSISTIR // VOLTAR: FECHAR ]",
+                        text = "[ OK: VER // MENU/VOLTAR: SAIR ]",
                         style = NeoType.Badge,
-                        color = NeoColors.TextMuted
+                        color = NeoColors.TextMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }

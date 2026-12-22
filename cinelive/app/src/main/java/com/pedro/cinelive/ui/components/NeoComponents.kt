@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -17,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
@@ -25,6 +27,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -110,11 +113,15 @@ fun NeoChannelCard(
                 contentAlignment = Alignment.Center
             ) {
                 if (!channel.logoUrl.isNullOrEmpty()) {
-                    AsyncImage(
-                        model = ImageRequest.Builder(LocalContext.current)
+                    val context = LocalContext.current
+                    val logoRequest = remember(channel.logoUrl) {
+                        ImageRequest.Builder(context)
                             .data(channel.logoUrl)
                             .size(160, 120)
-                            .build(),
+                            .build()
+                    }
+                    AsyncImage(
+                        model = logoRequest,
                         contentDescription = channel.name,
                         contentScale = ContentScale.Fit,
                         modifier = Modifier.fillMaxSize()
@@ -140,7 +147,9 @@ fun NeoChannelCard(
                         text = channel.name.uppercase(),
                         style = NeoType.CardTitle,
                         color = if (isFocused) NeoColors.Navy else NeoColors.TextPrimary,
-                        maxLines = 1
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
                     if (isCurrent) {
                         Spacer(modifier = Modifier.width(8.dp))
@@ -151,7 +160,7 @@ fun NeoChannelCard(
                         ) {
                             Text(
                                 text = "NO AR",
-                                style = NeoType.Badge.copy(color = Color.White)
+                                style = NeoType.Badge.copy(color = Color.White, letterSpacing = 0.sp)
                             )
                         }
                     }
@@ -163,7 +172,8 @@ fun NeoChannelCard(
                     text = activeEpg.title,
                     style = NeoType.EpgTime,
                     color = if (isFocused) NeoColors.Navy.copy(alpha = 0.85f) else NeoColors.TextSecondary,
-                    maxLines = 1
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -255,11 +265,15 @@ fun NeoEpgBanner(
                         .padding(6.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    AsyncImage(
-                        model = ImageRequest.Builder(LocalContext.current)
+                    val context = LocalContext.current
+                    val logoRequest = remember(channel.logoUrl) {
+                        ImageRequest.Builder(context)
                             .data(channel.logoUrl)
-                            .crossfade(100)
-                            .build(),
+                            .size(160, 120)
+                            .build()
+                    }
+                    AsyncImage(
+                        model = logoRequest,
                         contentDescription = channel.name,
                         contentScale = ContentScale.Fit,
                         modifier = Modifier.fillMaxSize()
@@ -412,11 +426,15 @@ fun NeoCatalogCard(
                 contentAlignment = Alignment.Center
             ) {
                 if (!channel.logoUrl.isNullOrEmpty()) {
-                    AsyncImage(
-                        model = ImageRequest.Builder(LocalContext.current)
+                    val context = LocalContext.current
+                    val logoRequest = remember(channel.logoUrl) {
+                        ImageRequest.Builder(context)
                             .data(channel.logoUrl)
-                            .size(240, 140)
-                            .build(),
+                            .size(220, 120)
+                            .build()
+                    }
+                    AsyncImage(
+                        model = logoRequest,
                         contentDescription = channel.name,
                         contentScale = ContentScale.Fit,
                         modifier = Modifier.fillMaxSize()
@@ -439,7 +457,9 @@ fun NeoCatalogCard(
                 ) {
                     Text(
                         text = channel.category?.uppercase() ?: "CANAL",
-                        style = NeoType.Badge.copy(color = NeoColors.Yellow, fontSize = 9.sp)
+                        style = NeoType.Badge.copy(color = NeoColors.Yellow, fontSize = 14.sp, letterSpacing = 0.sp),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
 
@@ -453,29 +473,32 @@ fun NeoCatalogCard(
                     ) {
                         Text(
                             text = "NO AR",
-                            style = NeoType.Badge.copy(color = Color.White, fontSize = 9.sp)
+                            style = NeoType.Badge.copy(color = Color.White, fontSize = 14.sp, letterSpacing = 0.sp),
+                            maxLines = 1
                         )
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
             // Nome do Canal
             Text(
                 text = channel.name.uppercase(),
-                style = NeoType.CardTitle.copy(fontSize = 13.sp),
+                style = NeoType.CardTitle.copy(fontSize = 14.sp, lineHeight = 18.sp),
                 color = if (isFocused) NeoColors.Yellow else NeoColors.TextPrimary,
-                maxLines = 1
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
 
-            // Programa Atual com suporte a até 2 linhas para títulos completos
+            // Programa Atual
             val activeEpg = remember(channel) { DynamicEpgProvider.getActiveEpg(channel) }
             Text(
                 text = activeEpg.title,
-                style = NeoType.EpgTime.copy(fontSize = 11.sp, lineHeight = 13.sp),
+                style = NeoType.EpgTime.copy(fontSize = 14.sp, lineHeight = 16.sp, letterSpacing = 0.sp),
                 color = if (isFocused) NeoColors.TextPrimary else NeoColors.TextSecondary,
-                maxLines = 2
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
@@ -496,6 +519,9 @@ fun NeoCatalogGridOverlay(
     modifier: Modifier = Modifier,
     firstFocusRequester: FocusRequester? = null
 ) {
+    val gridFirstCardFocusRequester = remember { FocusRequester() }
+    var isCloseFocused by remember { mutableStateOf(false) }
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -527,15 +553,37 @@ fun NeoCatalogGridOverlay(
                 )
                 Box(
                     modifier = Modifier
-                        .background(NeoColors.SurfaceFocused, RectangleShape)
-                        .border(1.dp, NeoColors.Yellow, RectangleShape)
+                        .drawBehind {
+                            if (isCloseFocused) {
+                                drawRect(
+                                    color = NeoColors.Yellow,
+                                    topLeft = Offset(3.dp.toPx(), 3.dp.toPx()),
+                                    size = size
+                                )
+                            }
+                        }
+                        .background(
+                            if (isCloseFocused) NeoColors.Yellow else NeoColors.SurfaceFocused,
+                            RectangleShape
+                        )
+                        .border(
+                            width = if (isCloseFocused) 2.dp else 1.dp,
+                            color = if (isCloseFocused) NeoColors.BorderStrong else NeoColors.Yellow,
+                            shape = RectangleShape
+                        )
+                        .focusProperties {
+                            if (firstFocusRequester != null) {
+                                down = firstFocusRequester
+                            }
+                        }
+                        .onFocusChanged { isCloseFocused = it.isFocused }
                         .clickable(onClick = onClose)
-                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
                 ) {
                     Text(
                         text = "[ VOLTAR ]",
                         style = NeoType.Badge,
-                        color = NeoColors.Yellow,
+                        color = if (isCloseFocused) NeoColors.Navy else NeoColors.Yellow,
                         maxLines = 1
                     )
                 }
@@ -555,7 +603,13 @@ fun NeoCatalogGridOverlay(
                     text = cat.name,
                     isSelected = cat.id == selectedCategory?.id,
                     onClick = { onCategorySelect(cat) },
-                    modifier = if (index == 0 && firstFocusRequester != null) Modifier.focusRequester(firstFocusRequester) else Modifier
+                    modifier = Modifier
+                        .then(if (index == 0 && firstFocusRequester != null) Modifier.focusRequester(firstFocusRequester) else Modifier)
+                        .focusProperties {
+                            if (channels.isNotEmpty()) {
+                                down = gridFirstCardFocusRequester
+                            }
+                        }
                 )
             }
         }
@@ -570,12 +624,19 @@ fun NeoCatalogGridOverlay(
             contentPadding = PaddingValues(bottom = 16.dp),
             modifier = Modifier.weight(1f)
         ) {
-            items(channels, key = { it.id }) { ch ->
+            itemsIndexed(channels, key = { _, it -> it.id }) { index, ch ->
                 NeoCatalogCard(
                     channel = ch,
                     isCurrent = ch.id == currentChannel?.id,
                     onClick = { onChannelSelect(ch) },
-                    modifier = Modifier.height(154.dp)
+                    modifier = Modifier
+                        .height(174.dp)
+                        .then(if (index == 0) Modifier.focusRequester(gridFirstCardFocusRequester) else Modifier)
+                        .then(
+                            if (index < 4 && firstFocusRequester != null) {
+                                Modifier.focusProperties { up = firstFocusRequester }
+                            } else Modifier
+                        )
                 )
             }
         }
