@@ -87,7 +87,11 @@ internal fun isHostAllowed(targetHost: String?, streamUrl: String?): Boolean {
     }.getOrNull()
 
     val baseDomains = listOf(
+        "rdcanais.pro",
         "rdcanais.org",
+        "reidoscanais.love",
+        "embedzaum.st",
+        "temperosdatia.site",
         "reidosembeds.lat",
         "rdembed.lat",
         "localhost.tattoo",
@@ -135,7 +139,11 @@ val ALLOWED_WEB_EMBED_ORIGINS: Set<String> = setOf(
     "https://dadinhodetapioca.fun",
     "https://mastruzcomleite.site",
     "https://v1.rdembed.lat",
+    "https://rdcanais.pro",
     "https://rdcanais.org",
+    "https://reidoscanais.love",
+    "https://embedzaum.st",
+    "https://temperosdatia.site",
     "https://pescaplay.store",
     "https://localhost.tattoo"
 )
@@ -641,6 +649,8 @@ fun LivePlayerScreen(
                                 "Referer" to "https://reidosembeds.lat/",
                                 "Origin" to "https://reidosembeds.lat"
                             )
+                        } else if (stream.url.contains("rdcanais.pro", ignoreCase = true) || stream.url.contains("embedzaum.st", ignoreCase = true)) {
+                            mapOf("Referer" to "https://reidoscanais.love/")
                         } else {
                             mapOf("Referer" to "https://rdcanais.org/")
                         }

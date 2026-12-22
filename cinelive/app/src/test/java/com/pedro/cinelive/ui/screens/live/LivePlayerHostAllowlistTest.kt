@@ -9,8 +9,13 @@ class LivePlayerHostAllowlistTest {
     @Test
     fun allowsAllConfiguredEmbedAndBaseDomainsAndSubdomains() {
         val allowed = listOf(
+            "rdcanais.pro",
+            "sub.rdcanais.pro",
             "rdcanais.org",
             "sub.rdcanais.org",
+            "reidoscanais.love",
+            "embedzaum.st",
+            "temperosdatia.site",
             "reidosembeds.lat",
             "rdembed.lat",
             "v1.rdembed.lat",

@@ -16,14 +16,16 @@ import java.util.regex.Pattern
 class ReiDosCanaisRepository(
     private val api: ReiDosCanaisApi,
     private val embedsApi: ReiDosEmbedsApi,
-    private val okHttpClient: OkHttpClient
+    private val okHttpClient: OkHttpClient,
+    private val fallbackApi: ReiDosCanaisApi? = null
 ) {
 
     private val streamCache = ConcurrentHashMap<String, ResolvedStream>()
 
     companion object {
         private const val TAG = "ReiDosCanaisRepo"
-        private const val BASE_URL = "https://api.reidoscanais.my/"
+        const val PRIMARY_BASE_URL = "https://api.reidoscanais.love/"
+        const val FALLBACK_BASE_URL = "https://api.reidoscanais.my/"
 
         private val M3U8_PATTERN = Pattern.compile("https?://[^\"'\\s]+\\.m3u8[^\"'\\s]*")
         private val IFRAME_PATTERN = Pattern.compile("<iframe[^>]+src=[\"']([^\"']+)[\"']")
@@ -121,9 +123,9 @@ class ReiDosCanaisRepository(
                 }
             }
 
-            val client = OkHttpClient.Builder()
-                .connectTimeout(25, TimeUnit.SECONDS)
-                .readTimeout(25, TimeUnit.SECONDS)
+            val catalogClient = OkHttpClient.Builder()
+                .connectTimeout(7, TimeUnit.SECONDS)
+                .readTimeout(7, TimeUnit.SECONDS)
                 .addInterceptor(logging)
                 .addInterceptor { chain ->
                     val request = chain.request().newBuilder()
@@ -134,23 +136,36 @@ class ReiDosCanaisRepository(
                 }
                 .build()
 
+            val streamClient = catalogClient.newBuilder()
+                .connectTimeout(10, TimeUnit.SECONDS)
+                .readTimeout(10, TimeUnit.SECONDS)
+                .build()
+
             val retrofit = Retrofit.Builder()
-                .baseUrl(BASE_URL)
-                .client(client)
+                .baseUrl(PRIMARY_BASE_URL)
+                .client(catalogClient)
                 .addConverterFactory(GsonConverterFactory.create())
                 .build()
 
             val api = retrofit.create(ReiDosCanaisApi::class.java)
 
+            val fallbackRetrofit = Retrofit.Builder()
+                .baseUrl(FALLBACK_BASE_URL)
+                .client(catalogClient)
+                .addConverterFactory(GsonConverterFactory.create())
+                .build()
+
+            val fallbackApi = fallbackRetrofit.create(ReiDosCanaisApi::class.java)
+
             val embedsRetrofit = Retrofit.Builder()
                 .baseUrl("https://reidosembeds.lat/")
-                .client(client)
+                .client(catalogClient)
                 .addConverterFactory(GsonConverterFactory.create())
                 .build()
 
             val embedsApi = embedsRetrofit.create(ReiDosEmbedsApi::class.java)
 
-            return ReiDosCanaisRepository(api, embedsApi, client)
+            return ReiDosCanaisRepository(api, embedsApi, streamClient, fallbackApi)
         }
     }
 
@@ -162,7 +177,18 @@ class ReiDosCanaisRepository(
                 baseCategories.addAll(response.data)
             }
         } catch (e: Exception) {
-            AppLog.w(TAG, "API de categorias offline, usando catálogo embarcado local", e)
+            AppLog.w(TAG, "API primária de categorias falhou, tentando fallback", e)
+        }
+
+        if (baseCategories.isEmpty() && fallbackApi != null) {
+            try {
+                val response = fallbackApi.getCategories()
+                if (response.success && response.data.isNotEmpty()) {
+                    baseCategories.addAll(response.data)
+                }
+            } catch (e: Exception) {
+                AppLog.w(TAG, "API fallback de categorias offline, usando catálogo embarcado local", e)
+            }
         }
 
         // Fallback para arquivo local embutido em assets
@@ -198,17 +224,25 @@ class ReiDosCanaisRepository(
     }
 
     suspend fun fetchChannels(category: String? = null): Result<List<ChannelItem>> = withContext(Dispatchers.IO) {
-        val rawChannels = try {
+        val primaryChannels = try {
             val response = api.getChannels(category)
-            if (response.success && response.data.isNotEmpty()) {
-                response.data
-            } else {
-                loadLocalChannelsFallback(category)
-            }
+            if (response.success && response.data.isNotEmpty()) response.data else emptyList()
         } catch (e: Exception) {
-            AppLog.w(TAG, "API de canais offline, usando catálogo embarcado local", e)
-            loadLocalChannelsFallback(category)
+            AppLog.w(TAG, "API primária de canais falhou, tentando fallback", e)
+            emptyList()
         }
+
+        val fallbackApiChannels = if (primaryChannels.isEmpty() && fallbackApi != null) {
+            try {
+                val response = fallbackApi.getChannels(category)
+                if (response.success && response.data.isNotEmpty()) response.data else emptyList()
+            } catch (e: Exception) {
+                AppLog.w(TAG, "API fallback de canais offline, usando catálogo embarcado local", e)
+                emptyList()
+            }
+        } else emptyList()
+
+        val rawChannels = primaryChannels.ifEmpty { fallbackApiChannels }.ifEmpty { loadLocalChannelsFallback(category) }
 
         val expandedList = mutableListOf<ChannelItem>()
         if (rawChannels.isNotEmpty()) {
@@ -361,62 +395,65 @@ class ReiDosCanaisRepository(
      *    o parâmetro ?m3u8= ou o player interno direto (bypassing sbChecker do rdcanais.org).
      * 3. Fallback inteligente para WebView TV otimizada.
      */
-    suspend fun resolveStream(channel: ChannelItem): ResolvedStream = withContext(Dispatchers.IO) {
+    suspend fun resolveStream(channel: ChannelItem, embedIndex: Int = 0): ResolvedStream = withContext(Dispatchers.IO) {
         val channelKey = channel.id.lowercase().trim()
+        val cacheKey = if (embedIndex == 0) channelKey else "$channelKey#$embedIndex"
 
         // 0. Verifica cache em memória para troca ultra-rápida (0ms)
-        val cached = streamCache[channelKey]
+        val cached = streamCache[cacheKey]
         if (cached != null) {
-            AppLog.d(TAG, "Canal ${channel.name} recuperado do cache de stream: ${cached.url}")
+            AppLog.d(TAG, "Canal ${channel.name} (embed $embedIndex) recuperado do cache de stream: ${cached.url}")
             return@withContext cached
         }
 
-        // 1. Verifica se temos stream direto verificado de alta confiabilidade
-        val directUrl = DIRECT_STREAM_MAP[channelKey]
-        if (directUrl != null) {
-            AppLog.d(TAG, "Canal ${channel.name} mapeado diretamente para HLS nativo: $directUrl")
-            val res = ResolvedStream(
-                type = StreamType.DIRECT_M3U8,
-                url = directUrl
-            )
-            streamCache[channelKey] = res
-            return@withContext res
-        }
-
-        // 2. Afiliadas da Rede Globo: direciona para o sinal oficial verificado do Rei dos Embeds
-        // Afiliadas sem stream dedicado no Rei dos Embeds usam o player de rdcanais.org / localhost.tattoo
-        if (channelKey.contains("globo") && !channelKey.contains("globonews") && !channelKey.contains("globoplay")) {
-            val rdembedSlug = when {
-                channelKey.contains("rj") || channelKey.contains("rio") -> "globorj"
-                channelKey.contains("sp") || channelKey.contains("paulo") -> "globosp"
-                channelKey.contains("mg") || channelKey.contains("minas") -> "globomg"
-                channelKey.contains("ba") || channelKey.contains("bahia") -> "globoba"
-                channelKey.contains("df") || channelKey.contains("distrito") -> "globodf"
-                channelKey.contains("go") || channelKey.contains("goias") -> "globogo"
-                channelKey.contains("rs") || channelKey.contains("sul") -> "globors"
-                channelKey.contains("am") || channelKey.contains("amazonas") -> "globoam"
-                channelKey.contains("al") || channelKey.contains("alagoas") -> "globoal"
-                channelKey.contains("ms") -> "globoms"
-                else -> null
-            }
-            if (rdembedSlug != null) {
-                val targetUrl = "https://v1.rdembed.lat/$rdembedSlug"
-                AppLog.d(TAG, "Canal Globo ${channel.name} mapeado com segurança para Rei dos Embeds: $targetUrl")
+        // 1. Verifica se temos stream direto verificado de alta confiabilidade (apenas para servidor primário)
+        if (embedIndex == 0) {
+            val directUrl = DIRECT_STREAM_MAP[channelKey]
+            if (directUrl != null) {
+                AppLog.d(TAG, "Canal ${channel.name} mapeado diretamente para HLS nativo: $directUrl")
                 val res = ResolvedStream(
-                    type = StreamType.WEB_EMBED,
-                    url = targetUrl,
-                    headers = mapOf(
-                        "Referer" to "https://reidosembeds.lat/",
-                        "Origin" to "https://reidosembeds.lat"
-                    )
+                    type = StreamType.DIRECT_M3U8,
+                    url = directUrl
                 )
-                streamCache[channelKey] = res
+                streamCache[cacheKey] = res
                 return@withContext res
             }
+
+            // 2. Afiliadas da Rede Globo: direciona para o sinal oficial verificado do Rei dos Embeds
+            // Afiliadas sem stream dedicado no Rei dos Embeds usam o player de rdcanais.pro / rdcanais.org / localhost.tattoo
+            if (channelKey.contains("globo") && !channelKey.contains("globonews") && !channelKey.contains("globoplay")) {
+                val rdembedSlug = when {
+                    channelKey.contains("rj") || channelKey.contains("rio") -> "globorj"
+                    channelKey.contains("sp") || channelKey.contains("paulo") -> "globosp"
+                    channelKey.contains("mg") || channelKey.contains("minas") -> "globomg"
+                    channelKey.contains("ba") || channelKey.contains("bahia") -> "globoba"
+                    channelKey.contains("df") || channelKey.contains("distrito") -> "globodf"
+                    channelKey.contains("go") || channelKey.contains("goias") -> "globogo"
+                    channelKey.contains("rs") || channelKey.contains("sul") -> "globors"
+                    channelKey.contains("am") || channelKey.contains("amazonas") -> "globoam"
+                    channelKey.contains("al") || channelKey.contains("alagoas") -> "globoal"
+                    channelKey.contains("ms") -> "globoms"
+                    else -> null
+                }
+                if (rdembedSlug != null) {
+                    val targetUrl = "https://v1.rdembed.lat/$rdembedSlug"
+                    AppLog.d(TAG, "Canal Globo ${channel.name} mapeado com segurança para Rei dos Embeds: $targetUrl")
+                    val res = ResolvedStream(
+                        type = StreamType.WEB_EMBED,
+                        url = targetUrl,
+                        headers = mapOf(
+                            "Referer" to "https://reidosembeds.lat/",
+                            "Origin" to "https://reidosembeds.lat"
+                        )
+                    )
+                    streamCache[cacheKey] = res
+                    return@withContext res
+                }
+            }
         }
 
-        val embed = channel.embeds.firstOrNull()
-        val embedUrl = embed?.embedUrl?.ifBlank { null } ?: "https://rdcanais.org/${channel.id}"
+        val embed = channel.embeds.getOrNull(embedIndex) ?: channel.embeds.firstOrNull()
+        val embedUrl = embed?.embedUrl?.ifBlank { null } ?: "https://rdcanais.pro/${channel.id}"
 
         // Se for canal do Rei dos Embeds (v1.rdembed.lat)
         if (embedUrl.contains("rdembed.lat", ignoreCase = true) || embedUrl.contains("reidosembeds", ignoreCase = true)) {
@@ -429,21 +466,27 @@ class ReiDosCanaisRepository(
                     "Origin" to "https://reidosembeds.lat"
                 )
             )
-            streamCache[channelKey] = res
+            streamCache[cacheKey] = res
             return@withContext res
         }
 
         // Se a própria URL já for .m3u8
-        if (embedUrl.endsWith(".m3u8", ignoreCase = true) || 
+        if (embedUrl.endsWith(".m3u8", ignoreCase = true) ||
             (embedUrl.contains(".m3u8", ignoreCase = true) && !embedUrl.contains(".html") && !embedUrl.contains(".php"))) {
             return@withContext ResolvedStream(StreamType.DIRECT_M3U8, embedUrl)
+        }
+
+        val apiReferer = if (embedUrl.contains("rdcanais.org", ignoreCase = true)) {
+            FALLBACK_BASE_URL.replace("api.", "")
+        } else {
+            PRIMARY_BASE_URL.replace("api.", "")
         }
 
         try {
             // Inspeciona o HTML da página de embed para extrair o iframe do player real
             val request = Request.Builder()
                 .url(embedUrl)
-                .header("Referer", "https://reidoscanais.my/")
+                .header("Referer", apiReferer)
                 .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
                 .build()
 
@@ -471,7 +514,7 @@ class ReiDosCanaisRepository(
                                 type = StreamType.DIRECT_M3U8,
                                 url = decodedM3u8
                             )
-                            streamCache[channelKey] = res
+                            streamCache[cacheKey] = res
                             return@withContext res
                         }
 
@@ -482,16 +525,16 @@ class ReiDosCanaisRepository(
                                 type = StreamType.DIRECT_M3U8,
                                 url = iframeSrc
                             )
-                            streamCache[channelKey] = res
+                            streamCache[cacheKey] = res
                             return@withContext res
                         }
 
                         // Caso C: Iframe aponta para player interno (ex: localhost.tattoo/globo/player.php)
-                        // Enviamos diretamente a URL interna para a WebView, evitando o rdcanais.org que bloqueia
+                        // Enviamos diretamente a URL interna para a WebView, evitando wrappers que bloqueiam
                         if (iframeSrc.isNotBlank()) {
                             val targetUrl = if (iframeSrc.contains("mastruzcomleite", ignoreCase = true) ||
                                 iframeSrc.contains("dadinho", ignoreCase = true) ||
-                                iframeSrc.contains("pqpstream", ignoreCase = true) ) {
+                                iframeSrc.contains("pqpstream", ignoreCase = true)) {
                                 embedUrl
                             } else {
                                 iframeSrc
@@ -502,7 +545,7 @@ class ReiDosCanaisRepository(
                                 url = targetUrl,
                                 headers = mapOf("Referer" to embedUrl)
                             )
-                            streamCache[channelKey] = res
+                            streamCache[cacheKey] = res
                             return@withContext res
                         }
                     }
@@ -518,7 +561,7 @@ class ReiDosCanaisRepository(
                                 url = foundUrl,
                                 headers = mapOf("Referer" to embedUrl)
                             )
-                            streamCache[channelKey] = res
+                            streamCache[cacheKey] = res
                             return@withContext res
                         }
                     }
@@ -531,9 +574,10 @@ class ReiDosCanaisRepository(
         // Fallback final
         val fallback = ResolvedStream(
             type = StreamType.WEB_EMBED,
-            url = embedUrl
+            url = embedUrl,
+            headers = mapOf("Referer" to apiReferer)
         )
-        streamCache[channelKey] = fallback
+        streamCache[cacheKey] = fallback
         fallback
     }
 }

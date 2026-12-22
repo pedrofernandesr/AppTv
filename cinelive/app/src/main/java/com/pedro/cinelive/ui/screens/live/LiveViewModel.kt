@@ -10,6 +10,8 @@ import com.pedro.cinelive.data.model.ResolvedStream
 import com.pedro.cinelive.util.AppLog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -73,8 +75,12 @@ class LiveViewModel(
             AppLog.d(TAG, "isLoading: true (iniciando carga de dados)")
             _errorMessage.value = null
 
-            // 1. Busca catálogo completo de todos os canais (null = todos)
-            val chanResult = repository.fetchChannels(null)
+            // 1. Busca catálogo completo e categorias em paralelo para acelerar o boot na TV
+            val (chanResult, catResult) = coroutineScope {
+                val chanDef = async { repository.fetchChannels(null) }
+                val catDef = async { repository.fetchCategories() }
+                Pair(chanDef.await(), catDef.await())
+            }
             val allChans = chanResult.getOrDefault(emptyList())
             _allChannels.value = allChans
 
@@ -85,8 +91,7 @@ class LiveViewModel(
                 return@launch
             }
 
-            // 2. Busca categorias da API
-            val catResult = repository.fetchCategories()
+            // 2. Categorias retornadas em paralelo
             val rawCategories = if (catResult.isSuccess) catResult.getOrDefault(emptyList()) else emptyList()
 
             // 3. Monta lista de categorias com "Todos os Canais" e "Filmes e Séries" em destaque
