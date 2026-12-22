@@ -185,6 +185,15 @@ fun PlayerScreen(
 
     // Carrega streams e restaura posição salva do filme ou episódio
     LaunchedEffect(item.id, season, episode) {
+        exoPlayer.stop()
+        exoPlayer.clearMediaItems()
+        sources = emptyList()
+        currentSourceIndex = 0
+        currentPositionMs = 0L
+        durationMs = 0L
+        scrubPositionMs = null
+        seekNotice = null
+        resumeNotice = null
         isLoadingSources = true
         errorMessage = null
         val isTv = item.isTv || season > 0
@@ -303,11 +312,21 @@ fun PlayerScreen(
         }
     }
 
-    // Salva progresso ao sair da tela
+    // Libera recursos nativos apenas ao sair definitivamente da PlayerScreen
+    DisposableEffect(Unit) {
+        onDispose {
+            exoPlayer.stop()
+            exoPlayer.release()
+            headlessWebView.stopLoading()
+            headlessWebView.destroy()
+        }
+    }
+
+    // Salva progresso ao sair da tela ou ao trocar de episódio
     DisposableEffect(item.id, season, episode) {
         onDispose {
-            val finalPos = exoPlayer.currentPosition
-            val finalDur = exoPlayer.duration
+            val finalPos = exoPlayer.currentPosition.coerceAtLeast(0L)
+            val finalDur = exoPlayer.duration.coerceAtLeast(0L)
             PlaybackHistoryManager.savePlaybackPosition(
                 context = context,
                 itemId = item.id,
@@ -318,10 +337,6 @@ fun PlayerScreen(
                 episode = episode,
                 episodeTitle = episodeTitle
             )
-            exoPlayer.stop()
-            exoPlayer.release()
-            headlessWebView.stopLoading()
-            headlessWebView.destroy()
         }
     }
 
