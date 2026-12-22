@@ -32,6 +32,7 @@ object DynamicEpgProvider {
     }
 
     private val GLOBO_WEEKDAY = listOf(
+        slot(0, 0, 0, 20, "Jornal da Globo"),
         slot(0, 20, 1, 10, "Conversa com Bial"),
         slot(1, 10, 4, 0, "Comédia na Madruga"),
         slot(4, 0, 6, 0, "Hora Um"),
@@ -208,13 +209,19 @@ object DynamicEpgProvider {
         slot(21, 0, 24, 0, "Documentários Cultura")
     )
 
-    fun getActiveEpg(channel: ChannelItem): ActiveEpgInfo {
-        val now = Calendar.getInstance()
-        val nowSeconds = System.currentTimeMillis() / 1000
+    fun getActiveEpg(channel: ChannelItem): ActiveEpgInfo =
+        getActiveEpg(channel, Calendar.getInstance())
+
+    internal fun getActiveEpg(channel: ChannelItem, now: Calendar): ActiveEpgInfo {
+        val nowSeconds = now.timeInMillis / 1000
 
         // 1. Prioridade Máxima: EPG Oficial da API Rei dos Canais (quando estiver online e com dados atualizados)
         val current = channel.epg?.current
-        if (current != null && current.endTime != null && current.endTime > nowSeconds) {
+        if (current != null &&
+            current.endTime != null &&
+            current.endTime > nowSeconds &&
+            (current.startTime == null || current.startTime <= nowSeconds)
+        ) {
             val startTime = current.startTime ?: (nowSeconds - 1800)
             val timeFormat = SimpleDateFormat("HH:mm", Locale("pt", "BR"))
             val startStr = timeFormat.format(Date(startTime * 1000))
@@ -280,9 +287,11 @@ object DynamicEpgProvider {
 
     private fun findGridForChannel(channelId: String): List<ProgramSlot>? {
         return when {
+            channelId.startsWith("globonews") -> GLOBONEWS_WEEKDAY
+            channelId.startsWith("globoplay") -> null
             channelId.startsWith("globo") -> GLOBO_WEEKDAY
             channelId.startsWith("sbt") -> SBT_WEEKDAY
-            channelId.startsWith("bandnews") -> GLOBO_WEEKDAY // ou noticiário
+            channelId.startsWith("bandnews") -> null
             channelId.startsWith("bandsports") -> BANDSPORTS_WEEKDAY
             channelId.startsWith("band") -> BAND_WEEKDAY
             channelId.startsWith("record") -> RECORD_WEEKDAY
@@ -291,7 +300,6 @@ object DynamicEpgProvider {
             channelId.startsWith("discoverykids") -> DISCOVERY_KIDS_WEEKDAY
             channelId.startsWith("discovery") -> DISCOVERY_CHANNEL_WEEKDAY
             channelId.startsWith("animal") -> ANIMAL_PLANET_WEEKDAY
-            channelId.startsWith("globonews") -> GLOBONEWS_WEEKDAY
             channelId.startsWith("redetv") -> REDETV_WEEKDAY
             channelId.startsWith("cultura") || channelId.startsWith("tvcultura") -> CULTURA_WEEKDAY
             else -> null
