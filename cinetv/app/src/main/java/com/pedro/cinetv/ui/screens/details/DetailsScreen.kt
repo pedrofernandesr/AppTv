@@ -77,10 +77,14 @@ fun DetailsScreen(
                     currentSeason = availableSeasons.firstOrNull()?.seasonNumber ?: 1
                 }
             }
-        } else {
-            // Fallback de detecção: se a TMDB tiver série com esse id e com temporadas, atualiza isTv
+        } else if (item.mediaType.isNullOrBlank() && item.releaseDate.isNullOrBlank()) {
+            // Fallback de detecção apenas para itens ambíguos: exige compatibilidade de título para evitar colisão de IDs na TMDB
             val details = repository.getTvDetails(item.id)
-            if (details != null && details.numberOfSeasons > 0 && details.seasons.isNotEmpty()) {
+            if (details != null &&
+                details.numberOfSeasons > 0 &&
+                details.seasons.isNotEmpty() &&
+                details.name.equals(item.displayTitle, ignoreCase = true)
+            ) {
                 isTv = true
                 tvDetails = details
                 val availableSeasons = details.seasons.filter { it.seasonNumber > 0 }
