@@ -179,11 +179,14 @@ fun HomeScreen(
                     .height(bannerHeight)
             ) {
                 // Imagem de Backdrop do Banner
-                AsyncImage(
-                    model = ImageRequest.Builder(LocalContext.current)
+                val heroRequest = remember(currentFeatured.fullBackdropUrl) {
+                    ImageRequest.Builder(context)
                         .data(currentFeatured.fullBackdropUrl)
-                        .crossfade(150)
-                        .build(),
+                        .size(960, 540)
+                        .build()
+                }
+                AsyncImage(
+                    model = heroRequest,
                     contentDescription = currentFeatured.displayTitle,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier

@@ -1,9 +1,11 @@
 package com.pedro.cinetv.ui.screens.player
 
 import android.annotation.SuppressLint
+import android.app.Activity
 import com.pedro.cinetv.util.AppLog
 import android.view.KeyEvent
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.webkit.*
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
@@ -35,8 +37,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
@@ -61,8 +66,12 @@ import com.pedro.cinetv.ui.components.NeoSeekbar
 import com.pedro.cinetv.ui.theme.NeoColors
 import com.pedro.cinetv.ui.theme.NeoDimens
 import com.pedro.cinetv.ui.theme.NeoType
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.ByteArrayInputStream
 
 @SuppressLint("SetJavaScriptEnabled")
@@ -140,46 +149,39 @@ fun PlayerScreen(
             }
     }
 
-    // Extrator Headless WebView (Garante extração mesmo sob Cloudflare)
-    val headlessWebView = remember {
-        WebView(context).apply {
-            layoutParams = ViewGroup.LayoutParams(1, 1)
-            val cookieManager = CookieManager.getInstance()
-            cookieManager.setAcceptCookie(true)
-            cookieManager.setAcceptThirdPartyCookies(this, true)
+    // Referência da WebView criada sob demanda (apenas se OkHttp falhar)
+    var activeExtractorWebView by remember { mutableStateOf<WebView?>(null) }
 
-            settings.apply {
-                javaScriptEnabled = true
-                domStorageEnabled = true
-                databaseEnabled = true
-                mediaPlaybackRequiresUserGesture = false
-                userAgentString = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
-            }
+    // Mantém a tela da TV ligada enquanto estiver no player
+    DisposableEffect(context) {
+        val window = (context as? Activity)?.window
+        window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        onDispose {
+            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
 
-            webViewClient = object : WebViewClient() {
-                override fun shouldInterceptRequest(
-                    view: WebView?,
-                    request: WebResourceRequest?
-                ): WebResourceResponse? {
-                    val url = request?.url?.toString() ?: return null
-                    if (url.contains("disable-devtool")) {
-                        return WebResourceResponse(
-                            "application/javascript",
-                            "UTF-8",
-                            ByteArrayInputStream("window.DisableDevtool = function(){};".toByteArray())
-                        )
-                    }
-                    if (url.contains("acscdn.com") || url.contains("histats.com")) {
-                        return WebResourceResponse("application/javascript", "UTF-8", ByteArrayInputStream("".toByteArray()))
-                    }
-                    return super.shouldInterceptRequest(view, request)
+    // Pausa/retoma reprodução corretamente no ciclo de vida Android
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var wasPlayingBeforeStop by remember { mutableStateOf(false) }
+    DisposableEffect(lifecycleOwner, exoPlayer) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_STOP -> {
+                    wasPlayingBeforeStop = exoPlayer.isPlaying || exoPlayer.playWhenReady
+                    exoPlayer.pause()
                 }
-
-                override fun onPageFinished(view: WebView?, url: String?) {
-                    super.onPageFinished(view, url)
-                    view?.evaluateJavascript("window.DisableDevtool = function(){};", null)
+                Lifecycle.Event.ON_START -> {
+                    if (wasPlayingBeforeStop) {
+                        exoPlayer.play()
+                    }
                 }
+                else -> {}
             }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
         }
     }
 
@@ -198,8 +200,15 @@ fun PlayerScreen(
         errorMessage = null
         val isTv = item.isTv || season > 0
 
-        // Verifica posição salva no histórico local
-        val savedPos = PlaybackHistoryManager.getPlaybackPosition(context, item.id, if (isTv) season else 0, if (isTv) episode else 0)
+        // Verifica posição salva no histórico local em IO
+        val savedPos = withContext(Dispatchers.IO) {
+            PlaybackHistoryManager.getPlaybackPosition(
+                context,
+                item.id,
+                if (isTv) season else 0,
+                if (isTv) episode else 0
+            )
+        }
         if (savedPos > 3000L) {
             resumeNotice = "RETOMANDO DE ${formatTime(savedPos)}"
         }
@@ -214,36 +223,22 @@ fun PlayerScreen(
             return@LaunchedEffect
         }
 
-        // 2. Fallback: Extração via Headless WebView se OkHttp falhar
-        AppLog.d("CineTV_Player", "Iniciando extração via Headless WebView...")
+        // 2. Fallback sob demanda: cria Headless WebView apenas se OkHttp falhar e descarta imediatamente
+        AppLog.d("CineTV_Player", "Iniciando extração sob demanda via Headless WebView...")
         val targetUrl = if (isTv) "https://mgeb.lat/embed/${item.id}/$season/$episode" else "https://mgeb.lat/embed/${item.id}"
-        headlessWebView.loadUrl(targetUrl)
-
-        var attempts = 0
-        while (attempts < 20 && isActive && sources.isEmpty()) {
-            delay(500)
-            attempts++
-            headlessWebView.evaluateJavascript(
-                "(function() { return (typeof sources !== 'undefined' && sources && sources.length > 0) ? JSON.stringify(sources) : ''; })()"
-            ) { result ->
-                val cleaned = result?.trim('\"')?.replace("\\\"", "\"")?.replace("\\\\", "\\") ?: ""
-                if (cleaned.isNotBlank() && cleaned.startsWith("[") && cleaned.endsWith("]")) {
-                    try {
-                        val listType = object : TypeToken<List<StreamSource>>() {}.type
-                        val parsed: List<StreamSource> = gson.fromJson(cleaned, listType)
-                        val valid = parsed.filter { it.file.isNotBlank() }
-                        if (valid.isNotEmpty()) {
-                            AppLog.d("CineTV_Player", "Headless WebView extraiu ${valid.size} fontes com sucesso!")
-                            sources = valid
-                            currentSourceIndex = 0
-                            isLoadingSources = false
-                            playSource(exoPlayer, valid[0], savedPos)
-                        }
-                    } catch (e: Exception) {
-                        AppLog.e("CineTV_Player", "Erro ao deserializar fontes do WebView: ${e.message}")
-                    }
-                }
-            }
+        val webViewSources = extractSourcesViaOnDemandWebView(
+            context = context,
+            targetUrl = targetUrl,
+            gson = gson,
+            onCreated = { activeExtractorWebView = it },
+            onDestroyed = { if (activeExtractorWebView === it) activeExtractorWebView = null }
+        )
+        if (webViewSources.isNotEmpty()) {
+            sources = webViewSources
+            currentSourceIndex = 0
+            isLoadingSources = false
+            playSource(exoPlayer, webViewSources[0], savedPos)
+            return@LaunchedEffect
         }
 
         if (sources.isEmpty()) {
@@ -252,22 +247,37 @@ fun PlayerScreen(
         }
     }
 
-    // Loop de salvamento de progresso a cada segundo no Storage Local
+    // Atualiza posição em memória a cada 1s e persiste no Storage em IO a cada 10s
     LaunchedEffect(exoPlayer, item.id, season, episode) {
+        var lastSavedAtMs = 0L
+        var completionCleared = false
+        val normalizedItem = if ((item.isTv || season > 0) && item.mediaType != "tv") item.copy(mediaType = "tv") else item
         while (isActive) {
             if (exoPlayer.isPlaying) {
-                currentPositionMs = exoPlayer.currentPosition.coerceAtLeast(0L)
-                durationMs = exoPlayer.duration.coerceAtLeast(0L)
-                PlaybackHistoryManager.savePlaybackPosition(
-                    context = context,
-                    itemId = item.id,
-                    positionMs = currentPositionMs,
-                    durationMs = durationMs,
-                    item = if ((item.isTv || season > 0) && item.mediaType != "tv") item.copy(mediaType = "tv") else item,
-                    season = season,
-                    episode = episode,
-                    episodeTitle = episodeTitle
-                )
+                val pos = exoPlayer.currentPosition.coerceAtLeast(0L)
+                val dur = exoPlayer.duration.coerceAtLeast(0L)
+                currentPositionMs = pos
+                durationMs = dur
+
+                val now = System.currentTimeMillis()
+                val isCompleted = dur > 0L && pos > (dur * 0.92f)
+                val shouldSave = (isCompleted && !completionCleared) || (!isCompleted && now - lastSavedAtMs >= 10_000L)
+                if (shouldSave) {
+                    lastSavedAtMs = now
+                    if (isCompleted) completionCleared = true
+                    withContext(Dispatchers.IO) {
+                        PlaybackHistoryManager.savePlaybackPosition(
+                            context = context,
+                            itemId = item.id,
+                            positionMs = pos,
+                            durationMs = dur,
+                            item = normalizedItem,
+                            season = season,
+                            episode = episode,
+                            episodeTitle = episodeTitle
+                        )
+                    }
+                }
             }
             delay(1000)
         }
@@ -317,26 +327,30 @@ fun PlayerScreen(
         onDispose {
             exoPlayer.stop()
             exoPlayer.release()
-            headlessWebView.stopLoading()
-            headlessWebView.destroy()
+            activeExtractorWebView?.let { disposeWebView(it) }
+            activeExtractorWebView = null
         }
     }
 
-    // Salva progresso ao sair da tela ou ao trocar de episódio
+    // Salva progresso em IO ao sair da tela ou ao trocar de episódio
     DisposableEffect(item.id, season, episode) {
         onDispose {
             val finalPos = exoPlayer.currentPosition.coerceAtLeast(0L)
             val finalDur = exoPlayer.duration.coerceAtLeast(0L)
-            PlaybackHistoryManager.savePlaybackPosition(
-                context = context,
-                itemId = item.id,
-                positionMs = finalPos,
-                durationMs = finalDur,
-                item = if ((item.isTv || season > 0) && item.mediaType != "tv") item.copy(mediaType = "tv") else item,
-                season = season,
-                episode = episode,
-                episodeTitle = episodeTitle
-            )
+            val normalizedItem = if ((item.isTv || season > 0) && item.mediaType != "tv") item.copy(mediaType = "tv") else item
+            val appCtx = context.applicationContext
+            CoroutineScope(Dispatchers.IO).launch {
+                PlaybackHistoryManager.savePlaybackPosition(
+                    context = appCtx,
+                    itemId = item.id,
+                    positionMs = finalPos,
+                    durationMs = finalDur,
+                    item = normalizedItem,
+                    season = season,
+                    episode = episode,
+                    episodeTitle = episodeTitle
+                )
+            }
         }
     }
 
@@ -456,6 +470,7 @@ fun PlayerScreen(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.MATCH_PARENT
                     )
+                    keepScreenOn = true
                     useController = false
                     player = exoPlayer
                 }
@@ -766,6 +781,110 @@ private fun playSource(player: ExoPlayer, source: StreamSource, startPositionMs:
         player.playWhenReady = true
     } catch (e: Exception) {
         AppLog.e("CineTV_Player", "Erro ao iniciar reprodução da fonte", e)
+    }
+}
+
+@SuppressLint("SetJavaScriptEnabled")
+private suspend fun extractSourcesViaOnDemandWebView(
+    context: android.content.Context,
+    targetUrl: String,
+    gson: Gson,
+    onCreated: (WebView) -> Unit,
+    onDestroyed: (WebView) -> Unit
+): List<StreamSource> {
+    val wv = withContext(Dispatchers.Main) {
+        WebView(context).apply {
+            layoutParams = ViewGroup.LayoutParams(1, 1)
+            val cookieManager = CookieManager.getInstance()
+            cookieManager.setAcceptCookie(true)
+            cookieManager.setAcceptThirdPartyCookies(this, true)
+
+            settings.apply {
+                javaScriptEnabled = true
+                domStorageEnabled = true
+                databaseEnabled = false
+                mediaPlaybackRequiresUserGesture = false
+                allowFileAccess = false
+                allowContentAccess = false
+                userAgentString = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+            }
+
+            webViewClient = object : WebViewClient() {
+                override fun shouldInterceptRequest(
+                    view: WebView?,
+                    request: WebResourceRequest?
+                ): WebResourceResponse? {
+                    val url = request?.url?.toString() ?: return null
+                    if (url.contains("disable-devtool")) {
+                        return WebResourceResponse(
+                            "application/javascript",
+                            "UTF-8",
+                            ByteArrayInputStream("window.DisableDevtool = function(){};".toByteArray())
+                        )
+                    }
+                    if (url.contains("acscdn.com") || url.contains("histats.com")) {
+                        return WebResourceResponse("application/javascript", "UTF-8", ByteArrayInputStream("".toByteArray()))
+                    }
+                    return super.shouldInterceptRequest(view, request)
+                }
+
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    super.onPageFinished(view, url)
+                    view?.evaluateJavascript("window.DisableDevtool = function(){};", null)
+                }
+            }
+            onCreated(this)
+            loadUrl(targetUrl)
+        }
+    }
+
+    var extracted: List<StreamSource> = emptyList()
+    try {
+        var attempts = 0
+        while (attempts < 20 && extracted.isEmpty()) {
+            delay(500)
+            attempts++
+            val resultJson = kotlinx.coroutines.suspendCancellableCoroutine<String?> { cont ->
+                wv.post {
+                    wv.evaluateJavascript(
+                        "(function() { return (typeof sources !== 'undefined' && sources && sources.length > 0) ? JSON.stringify(sources) : ''; })()"
+                    ) { res ->
+                        if (cont.isActive) cont.resumeWith(Result.success(res))
+                    }
+                }
+            }
+            val cleaned = resultJson?.trim('\"')?.replace("\\\"", "\"")?.replace("\\\\", "\\") ?: ""
+            if (cleaned.isNotBlank() && cleaned.startsWith("[") && cleaned.endsWith("]")) {
+                try {
+                    val listType = object : TypeToken<List<StreamSource>>() {}.type
+                    val parsed: List<StreamSource> = gson.fromJson(cleaned, listType)
+                    val valid = parsed.filter { it.file.isNotBlank() }
+                    if (valid.isNotEmpty()) {
+                        AppLog.d("CineTV_Player", "Headless WebView sob demanda extraiu ${valid.size} fontes com sucesso!")
+                        extracted = valid
+                    }
+                } catch (e: Exception) {
+                    AppLog.e("CineTV_Player", "Erro ao deserializar fontes do WebView: ${e.message}")
+                }
+            }
+        }
+    } finally {
+        withContext(Dispatchers.Main) {
+            disposeWebView(wv)
+            onDestroyed(wv)
+        }
+    }
+    return extracted
+}
+
+private fun disposeWebView(wv: WebView) {
+    runCatching {
+        wv.stopLoading()
+        wv.loadUrl("about:blank")
+        wv.clearHistory()
+        wv.removeAllViews()
+        wv.destroy()
+        AppLog.d("CineTV_Player", "Headless WebView descartada imediatamente.")
     }
 }
 

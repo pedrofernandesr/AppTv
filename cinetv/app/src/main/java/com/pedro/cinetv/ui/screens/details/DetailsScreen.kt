@@ -116,11 +116,14 @@ fun DetailsScreen(
             .background(NeoColors.Bg)
     ) {
         // Fundo com Imagem Escurecida
-        AsyncImage(
-            model = ImageRequest.Builder(context)
+        val backdropRequest = remember(item.fullBackdropUrl) {
+            ImageRequest.Builder(context)
                 .data(item.fullBackdropUrl)
-                .crossfade(150)
-                .build(),
+                .size(960, 540)
+                .build()
+        }
+        AsyncImage(
+            model = backdropRequest,
             contentDescription = item.displayTitle,
             contentScale = ContentScale.Crop,
             modifier = Modifier

@@ -82,6 +82,13 @@ fun NeoPosterCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val imageRequest = remember(posterUrl) {
+        ImageRequest.Builder(context)
+            .data(posterUrl)
+            .size(220, 330)
+            .build()
+    }
     NeoCard(
         onClick = onClick,
         modifier = modifier
@@ -89,10 +96,7 @@ fun NeoPosterCard(
             .height(NeoDimens.PosterH)
     ) {
         AsyncImage(
-            model = ImageRequest.Builder(LocalContext.current)
-                .data(posterUrl)
-                .crossfade(100)
-                .build(),
+            model = imageRequest,
             contentDescription = title,
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize()
@@ -108,6 +112,13 @@ fun NeoBackdropCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val imageRequest = remember(backdropUrl) {
+        ImageRequest.Builder(context)
+            .data(backdropUrl)
+            .size(360, 203)
+            .build()
+    }
     NeoCard(
         onClick = onClick,
         modifier = modifier
@@ -115,10 +126,7 @@ fun NeoBackdropCard(
             .height(NeoDimens.BackdropH)
     ) {
         AsyncImage(
-            model = ImageRequest.Builder(LocalContext.current)
-                .data(backdropUrl)
-                .crossfade(100)
-                .build(),
+            model = imageRequest,
             contentDescription = title,
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize()
@@ -166,6 +174,13 @@ fun NeoEpisodeCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val imageRequest = remember(stillUrl) {
+        ImageRequest.Builder(context)
+            .data(stillUrl)
+            .size(320, 180)
+            .build()
+    }
     NeoCard(
         onClick = onClick,
         modifier = modifier
@@ -173,10 +188,7 @@ fun NeoEpisodeCard(
             .height(124.dp)
     ) {
         AsyncImage(
-            model = ImageRequest.Builder(LocalContext.current)
-                .data(stillUrl)
-                .crossfade(100)
-                .build(),
+            model = imageRequest,
             contentDescription = name,
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize()
@@ -221,6 +233,13 @@ fun NeoContinueWatchingCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val imageRequest = remember(item.fullBackdropUrl) {
+        ImageRequest.Builder(context)
+            .data(item.fullBackdropUrl)
+            .size(360, 203)
+            .build()
+    }
     NeoCard(
         onClick = onClick,
         modifier = modifier
@@ -228,10 +247,7 @@ fun NeoContinueWatchingCard(
             .height(NeoDimens.BackdropH)
     ) {
         AsyncImage(
-            model = ImageRequest.Builder(LocalContext.current)
-                .data(item.fullBackdropUrl)
-                .crossfade(100)
-                .build(),
+            model = imageRequest,
             contentDescription = item.title,
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize()
