@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
@@ -254,7 +255,8 @@ fun HomeScreen(
                                 style = NeoType.Badge,
                                 color = NeoColors.TextSecondary,
                                 maxLines = 1,
-                                modifier = Modifier.widthIn(max = 280.dp)
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.widthIn(max = 320.dp)
                             )
                         }
                     }
@@ -318,7 +320,8 @@ fun HomeScreen(
                             text = currentFeatured.displayTitle,
                             style = NeoType.Hero,
                             color = NeoColors.TextPrimary,
-                            maxLines = 2
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
 
                         Spacer(modifier = Modifier.height(8.dp))
@@ -327,7 +330,8 @@ fun HomeScreen(
                             text = currentFeatured.overview,
                             style = NeoType.Body,
                             color = NeoColors.TextSecondary,
-                            maxLines = 2
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
 
                         Spacer(modifier = Modifier.height(16.dp))
@@ -430,7 +434,7 @@ fun HomeScreen(
                             contentPadding = PaddingValues(start = NeoDimens.SafeH, end = NeoDimens.SafeH + 36.dp, top = 6.dp, bottom = 12.dp),
                             horizontalArrangement = Arrangement.spacedBy(NeoDimens.Gap)
                         ) {
-                            itemsIndexed(filteredWatching, key = { _, cw -> "cw_${cw.id}" }) { index, cw ->
+                            itemsIndexed(filteredWatching, key = { _, cw -> "cw_${cw.mediaType}_${cw.id}" }) { index, cw ->
                                 NeoContinueWatchingCard(
                                     item = cw,
                                     onClick = {
@@ -578,7 +582,8 @@ private fun CatalogRow(
             contentPadding = PaddingValues(start = NeoDimens.SafeH, end = NeoDimens.SafeH + 36.dp, top = 6.dp, bottom = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(NeoDimens.Gap)
         ) {
-            itemsIndexed(items, key = { _, item -> item.id }) { index, item ->
+            val distinctItems = items.distinctBy { it.uniqueKey }
+            itemsIndexed(distinctItems, key = { _, item -> item.uniqueKey }) { index, item ->
                 NeoPosterCard(
                     posterUrl = item.fullPosterUrl,
                     title = item.displayTitle,

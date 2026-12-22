@@ -14,6 +14,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -669,7 +671,8 @@ fun NeoSectionHeader(
 fun NeoSearchField(
     query: String,
     onQueryChange: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    focusRequester: FocusRequester? = null
 ) {
     var isFocused by remember { mutableStateOf(false) }
 
@@ -684,7 +687,7 @@ fun NeoSearchField(
                 color = if (isFocused) NeoColors.Yellow else NeoColors.BorderRest,
                 shape = RectangleShape
             )
-            .onFocusChanged { isFocused = it.isFocused }
+            .onFocusChanged { isFocused = it.hasFocus }
             .padding(horizontal = 16.dp)
     ) {
         Text(
@@ -698,14 +701,19 @@ fun NeoSearchField(
             textStyle = NeoType.Body.copy(color = NeoColors.TextPrimary),
             cursorBrush = SolidColor(NeoColors.Yellow),
             singleLine = true,
-            modifier = Modifier.weight(1f)
+            modifier = Modifier
+                .weight(1f)
+                .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
         )
         if (query.isNotEmpty()) {
+            var isClearFocused by remember { mutableStateOf(false) }
             Text(
                 text = "[ LIMPAR ]",
                 style = NeoType.Badge,
-                color = NeoColors.TextMuted,
-                modifier = Modifier.clickable { onQueryChange("") }
+                color = if (isClearFocused) NeoColors.Yellow else NeoColors.TextMuted,
+                modifier = Modifier
+                    .onFocusChanged { isClearFocused = it.isFocused }
+                    .clickable { onQueryChange("") }
             )
         }
     }

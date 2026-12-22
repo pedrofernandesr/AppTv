@@ -11,6 +11,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.unit.dp
 import com.pedro.cinetv.data.api.TmdbRepository
@@ -22,7 +23,7 @@ import com.pedro.cinetv.ui.components.NeoSearchField
 import com.pedro.cinetv.ui.theme.NeoColors
 import com.pedro.cinetv.ui.theme.NeoDimens
 import com.pedro.cinetv.ui.theme.NeoType
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 
 @Composable
 fun SearchScreen(
@@ -35,14 +36,21 @@ fun SearchScreen(
     var isLoading by remember { mutableStateOf(false) }
 
     val repository = remember { TmdbRepository() }
-    val scope = rememberCoroutineScope()
+    val searchFocusRequester = remember { FocusRequester() }
+
+    LaunchedEffect(Unit) {
+        delay(100)
+        runCatching { searchFocusRequester.requestFocus() }
+    }
 
     LaunchedEffect(query) {
         if (query.isNotBlank()) {
+            delay(350)
             isLoading = true
             results = repository.search(query)
             isLoading = false
         } else {
+            isLoading = false
             results = emptyList()
         }
     }
@@ -66,6 +74,7 @@ fun SearchScreen(
             NeoSearchField(
                 query = query,
                 onQueryChange = { query = it },
+                focusRequester = searchFocusRequester,
                 modifier = Modifier.weight(1f)
             )
         }
@@ -108,6 +117,7 @@ fun SearchScreen(
                 )
             }
         } else {
+            val distinctResults = remember(results) { results.distinctBy { it.uniqueKey } }
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(minSize = NeoDimens.PosterW),
                 horizontalArrangement = Arrangement.spacedBy(NeoDimens.Gap),
@@ -115,7 +125,7 @@ fun SearchScreen(
                 contentPadding = PaddingValues(vertical = 12.dp),
                 modifier = Modifier.fillMaxSize()
             ) {
-                items(results, key = { it.id }) { item ->
+                items(distinctResults, key = { it.uniqueKey }) { item ->
                     NeoPosterCard(
                         posterUrl = item.fullPosterUrl,
                         title = item.displayTitle,

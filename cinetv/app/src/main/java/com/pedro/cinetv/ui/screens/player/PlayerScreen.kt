@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
@@ -94,6 +95,12 @@ fun PlayerScreen(
     var currentSourceIndex by remember { mutableStateOf(0) }
     var isLoadingSources by remember { mutableStateOf(true) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var triedAutoDetectForIndex by remember { mutableStateOf(-1) }
+    var triedFallbackDomains by remember { mutableStateOf(emptySet<String>()) }
+    var triedWebViewFallback by remember { mutableStateOf(false) }
+    var fallbackTrigger by remember { mutableIntStateOf(0) }
+    var hudInteractionTick by remember { mutableIntStateOf(0) }
+    var pendingSavedPosMs by remember { mutableLongStateOf(0L) }
 
     var isPlaying by remember { mutableStateOf(true) }
     var isBuffering by remember { mutableStateOf(true) }
@@ -107,6 +114,7 @@ fun PlayerScreen(
     // Requesters de foco TV
     val rootFocusRequester = remember { FocusRequester() }
     val playPauseFocusRequester = remember { FocusRequester() }
+    val errorFocusRequester = remember { FocusRequester() }
 
     // Cria e configura o ExoPlayer
     val exoPlayer = remember {
@@ -125,6 +133,22 @@ fun PlayerScreen(
                         isPlaying = playing
                         if (!playing) {
                             showControls = true
+                            val pos = currentPosition.coerceAtLeast(0L)
+                            val dur = duration.coerceAtLeast(0L)
+                            val normalizedItem = if ((item.isTv || season > 0) && item.mediaType != "tv") item.copy(mediaType = "tv") else item
+                            val appCtx = context.applicationContext
+                            CoroutineScope(Dispatchers.IO).launch {
+                                PlaybackHistoryManager.savePlaybackPosition(
+                                    context = appCtx,
+                                    itemId = item.id,
+                                    positionMs = pos,
+                                    durationMs = dur,
+                                    item = normalizedItem,
+                                    season = season,
+                                    episode = episode,
+                                    episodeTitle = episodeTitle
+                                )
+                            }
                         }
                     }
 
@@ -138,12 +162,30 @@ fun PlayerScreen(
                     override fun onPlayerError(error: PlaybackException) {
                         isBuffering = false
                         AppLog.e("CineTV_Player", "Erro ExoPlayer: ${error.errorCodeName} - ${error.message}")
+                        // 1. Se manifest malformado (ex: HTML/MP4 forçado como M3U8), tenta auto-detect 1x nesta fonte
+                        if (error.errorCode == PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED &&
+                            triedAutoDetectForIndex != currentSourceIndex &&
+                            currentSourceIndex in sources.indices
+                        ) {
+                            triedAutoDetectForIndex = currentSourceIndex
+                            AppLog.d("CineTV_Player", "Tentando auto-detect de MIME após manifest malformado na fonte ${currentSourceIndex + 1}")
+                            playSource(this@apply, sources[currentSourceIndex], currentPositionMs, forceAutoDetect = true)
+                            return
+                        }
+                        // 2. Próxima fonte da lista atual
                         if (sources.size > 1 && currentSourceIndex < sources.size - 1) {
                             currentSourceIndex++
+                            triedAutoDetectForIndex = -1
                             playSource(this@apply, sources[currentSourceIndex], currentPositionMs)
-                        } else {
-                            errorMessage = "Erro no stream: ${error.message ?: "Fonte inacessível"}"
+                            return
                         }
+                        // 3. Tenta fallback para próximo domínio (ex: mgeb.space) ou WebView sob demanda antes de exibir erro
+                        if (!triedWebViewFallback) {
+                            isLoadingSources = true
+                            fallbackTrigger++
+                            return
+                        }
+                        errorMessage = "Erro no stream: ${error.message ?: "Fonte inacessível"}"
                     }
                 })
             }
@@ -186,65 +228,86 @@ fun PlayerScreen(
     }
 
     // Carrega streams e restaura posição salva do filme ou episódio
-    LaunchedEffect(item.id, season, episode) {
+    LaunchedEffect(item.id, season, episode, fallbackTrigger) {
+        val isFallbackPass = fallbackTrigger > 0
         exoPlayer.stop()
         exoPlayer.clearMediaItems()
-        sources = emptyList()
-        currentSourceIndex = 0
-        currentPositionMs = 0L
-        durationMs = 0L
-        scrubPositionMs = null
-        seekNotice = null
-        resumeNotice = null
+        if (!isFallbackPass) {
+            sources = emptyList()
+            currentSourceIndex = 0
+            currentPositionMs = 0L
+            durationMs = 0L
+            scrubPositionMs = null
+            seekNotice = null
+            resumeNotice = null
+            triedAutoDetectForIndex = -1
+            triedFallbackDomains = emptySet()
+            triedWebViewFallback = false
+            pendingSavedPosMs = 0L
+        }
         isLoadingSources = true
         errorMessage = null
         val isTv = item.isTv || season > 0
 
-        // Verifica posição salva no histórico local em IO
-        val savedPos = withContext(Dispatchers.IO) {
-            PlaybackHistoryManager.getPlaybackPosition(
-                context,
-                item.id,
-                if (isTv) season else 0,
-                if (isTv) episode else 0
-            )
-        }
-        if (savedPos > 3000L) {
-            resumeNotice = "RETOMANDO DE ${formatTime(savedPos)}"
+        if (!isFallbackPass) {
+            val savedPos = withContext(Dispatchers.IO) {
+                PlaybackHistoryManager.getPlaybackPosition(
+                    context,
+                    item.id,
+                    if (isTv) season else 0,
+                    if (isTv) episode else 0
+                )
+            }
+            pendingSavedPosMs = savedPos
+            if (savedPos > 3000L) {
+                resumeNotice = "RETOMANDO DE ${formatTime(savedPos)}"
+            }
         }
 
-        // 1. Tenta extração direta rápida via OkHttp (com suporte a temporada/episódio)
-        val directSources = repository.getStreamSources(item.id, isTv, season, episode)
+        // 1. Tenta extração direta rápida via OkHttp (excluindo domínios já testados no fallback)
+        val (usedDomain, directSources) = repository.getStreamSourcesWithDomain(
+            tmdbId = item.id,
+            isTv = isTv,
+            season = season,
+            episode = episode,
+            excludedDomains = triedFallbackDomains
+        )
+        if (usedDomain != null) {
+            triedFallbackDomains = triedFallbackDomains + usedDomain
+        }
         if (directSources.isNotEmpty()) {
             sources = directSources
             currentSourceIndex = 0
+            triedAutoDetectForIndex = -1
             isLoadingSources = false
-            playSource(exoPlayer, directSources[0], savedPos)
+            playSource(exoPlayer, directSources[0], pendingSavedPosMs)
             return@LaunchedEffect
         }
 
         // 2. Fallback sob demanda: cria Headless WebView apenas se OkHttp falhar e descarta imediatamente
-        AppLog.d("CineTV_Player", "Iniciando extração sob demanda via Headless WebView...")
-        val targetUrl = if (isTv) "https://mgeb.lat/embed/${item.id}/$season/$episode" else "https://mgeb.lat/embed/${item.id}"
-        val webViewSources = extractSourcesViaOnDemandWebView(
-            context = context,
-            targetUrl = targetUrl,
-            gson = gson,
-            onCreated = { activeExtractorWebView = it },
-            onDestroyed = { if (activeExtractorWebView === it) activeExtractorWebView = null }
-        )
-        if (webViewSources.isNotEmpty()) {
-            sources = webViewSources
-            currentSourceIndex = 0
-            isLoadingSources = false
-            playSource(exoPlayer, webViewSources[0], savedPos)
-            return@LaunchedEffect
+        if (!triedWebViewFallback) {
+            triedWebViewFallback = true
+            AppLog.d("CineTV_Player", "Iniciando extração sob demanda via Headless WebView...")
+            val targetUrl = if (isTv) "https://mgeb.lat/embed/${item.id}/$season/$episode" else "https://mgeb.lat/embed/${item.id}"
+            val webViewSources = extractSourcesViaOnDemandWebView(
+                context = context,
+                targetUrl = targetUrl,
+                gson = gson,
+                onCreated = { activeExtractorWebView = it },
+                onDestroyed = { if (activeExtractorWebView === it) activeExtractorWebView = null }
+            )
+            if (webViewSources.isNotEmpty()) {
+                sources = webViewSources
+                currentSourceIndex = 0
+                triedAutoDetectForIndex = -1
+                isLoadingSources = false
+                playSource(exoPlayer, webViewSources[0], pendingSavedPosMs)
+                return@LaunchedEffect
+            }
         }
 
-        if (sources.isEmpty()) {
-            isLoadingSources = false
-            errorMessage = "Nenhum stream disponível no momento para este título."
-        }
+        isLoadingSources = false
+        errorMessage = "Nenhum stream disponível no momento para este título."
     }
 
     // Atualiza posição em memória a cada 1s e persiste no Storage em IO a cada 10s
@@ -283,9 +346,9 @@ fun PlayerScreen(
         }
     }
 
-    // Auto-oculta controles após 7 segundos de reprodução
-    LaunchedEffect(showControls, isPlaying) {
-        if (showControls && isPlaying) {
+    // Auto-oculta controles após 7 segundos de inatividade durante reprodução (nunca durante scrub)
+    LaunchedEffect(showControls, isPlaying, hudInteractionTick, scrubPositionMs) {
+        if (showControls && isPlaying && scrubPositionMs == null && errorMessage == null) {
             delay(7000)
             showControls = false
         }
@@ -307,18 +370,17 @@ fun PlayerScreen(
         }
     }
 
-    // Transfere o foco para o botão de Play/Pause assim que os controles aparecem
-    LaunchedEffect(showControls) {
-        if (showControls) {
+    // Transfere o foco para o botão de Play/Pause ou para o botão principal do erro
+    LaunchedEffect(showControls, errorMessage, isLoadingSources) {
+        if (errorMessage != null && !isLoadingSources) {
             delay(50)
-            try {
-                playPauseFocusRequester.requestFocus()
-            } catch (_: Exception) {}
+            runCatching { errorFocusRequester.requestFocus() }
+        } else if (showControls && !isLoadingSources) {
+            delay(50)
+            runCatching { playPauseFocusRequester.requestFocus() }
         } else {
             scrubPositionMs = null
-            try {
-                rootFocusRequester.requestFocus()
-            } catch (_: Exception) {}
+            runCatching { rootFocusRequester.requestFocus() }
         }
     }
 
@@ -355,7 +417,9 @@ fun PlayerScreen(
     }
 
     BackHandler {
-        if (scrubPositionMs != null) {
+        if (errorMessage != null) {
+            onBackClicked()
+        } else if (scrubPositionMs != null) {
             scrubPositionMs = null
         } else if (showControls) {
             showControls = false
@@ -374,7 +438,12 @@ fun PlayerScreen(
                 if (keyEvent.type == KeyEventType.KeyDown) {
                     val keyCode = keyEvent.nativeKeyEvent.keyCode
 
+                    if (errorMessage != null && !isLoadingSources) {
+                        return@onKeyEvent false
+                    }
+
                     if (showControls) {
+                        hudInteractionTick++
                         // CONTROLES ABERTOS:
                         // Permite livre navegação do foco (D-PAD) entre a Seekbar e os botões
                         when (keyCode) {
@@ -399,12 +468,12 @@ fun PlayerScreen(
                                 true
                             }
                             KeyEvent.KEYCODE_MEDIA_REWIND -> {
-                                val newPos = (exoPlayer.currentPosition - 10000L).coerceAtLeast(0L)
+                                val newPos = computeSafeSeekPosition(exoPlayer.currentPosition, exoPlayer.duration, -10_000L)
                                 exoPlayer.seekTo(newPos)
                                 true
                             }
                             KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
-                                val newPos = (exoPlayer.currentPosition + 10000L).coerceAtMost(exoPlayer.duration)
+                                val newPos = computeSafeSeekPosition(exoPlayer.currentPosition, exoPlayer.duration, 10_000L)
                                 exoPlayer.seekTo(newPos)
                                 true
                             }
@@ -422,6 +491,7 @@ fun PlayerScreen(
                             KeyEvent.KEYCODE_DPAD_UP,
                             KeyEvent.KEYCODE_DPAD_DOWN -> {
                                 showControls = true
+                                hudInteractionTick++
                                 true
                             }
                             KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
@@ -444,14 +514,14 @@ fun PlayerScreen(
                             }
                             KeyEvent.KEYCODE_DPAD_LEFT,
                             KeyEvent.KEYCODE_MEDIA_REWIND -> {
-                                val newPos = (exoPlayer.currentPosition - 10000L).coerceAtLeast(0L)
+                                val newPos = computeSafeSeekPosition(exoPlayer.currentPosition, exoPlayer.duration, -10_000L)
                                 exoPlayer.seekTo(newPos)
                                 seekNotice = "-10S // ${formatTime(newPos)}"
                                 true
                             }
                             KeyEvent.KEYCODE_DPAD_RIGHT,
                             KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
-                                val newPos = (exoPlayer.currentPosition + 10000L).coerceAtMost(exoPlayer.duration)
+                                val newPos = computeSafeSeekPosition(exoPlayer.currentPosition, exoPlayer.duration, 10_000L)
                                 exoPlayer.seekTo(newPos)
                                 seekNotice = "+10S // ${formatTime(newPos)}"
                                 true
@@ -559,31 +629,35 @@ fun PlayerScreen(
                     )
                     Spacer(modifier = Modifier.height(20.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        if (sources.isNotEmpty()) {
+                        val hasAltSources = sources.size > 1
+                        if (hasAltSources) {
                             NeoButton(
                                 text = "[ TENTAR OUTRA FONTE ]",
                                 onClick = {
                                     val nextIndex = (currentSourceIndex + 1) % sources.size
                                     currentSourceIndex = nextIndex
+                                    triedAutoDetectForIndex = -1
                                     errorMessage = null
                                     playSource(exoPlayer, sources[nextIndex], currentPositionMs)
                                 },
-                                variant = NeoButtonVariant.Primary
+                                variant = NeoButtonVariant.Primary,
+                                modifier = Modifier.focusRequester(errorFocusRequester)
                             )
                         }
                         NeoButton(
                             text = "[ VOLTAR ]",
                             onClick = onBackClicked,
-                            variant = NeoButtonVariant.Secondary
+                            variant = if (hasAltSources) NeoButtonVariant.Secondary else NeoButtonVariant.Primary,
+                            modifier = if (!hasAltSources) Modifier.focusRequester(errorFocusRequester) else Modifier
                         )
                     }
                 }
             }
         }
 
-        // INTERFACE HUD COMPACTA E MINIMALISTA (SEM POLUIÇÃO VISUAL, SEM EMOJIS)
+        // INTERFACE HUD COMPACTA E MINIMALISTA (oculta quando houver erro para não capturar o D-Pad)
         AnimatedVisibility(
-            visible = showControls && !isLoadingSources,
+            visible = showControls && !isLoadingSources && errorMessage == null,
             enter = fadeIn(tween(150)),
             exit = fadeOut(tween(150)),
             modifier = Modifier.fillMaxSize()
@@ -656,11 +730,13 @@ fun PlayerScreen(
                             scrubPositionMs = scrubPositionMs,
                             onScrub = { newPos ->
                                 scrubPositionMs = newPos
+                                hudInteractionTick++
                             },
                             onSeekCommit = { commitPos ->
                                 exoPlayer.seekTo(commitPos)
                                 currentPositionMs = commitPos
                                 scrubPositionMs = null
+                                hudInteractionTick++
                             }
                         )
 
@@ -689,8 +765,9 @@ fun PlayerScreen(
                                 icon = Icons.Filled.Replay10,
                                 contentDescription = "-10s",
                                 onClick = {
-                                    val newPos = (exoPlayer.currentPosition - 10000L).coerceAtLeast(0L)
+                                    val newPos = computeSafeSeekPosition(exoPlayer.currentPosition, exoPlayer.duration, -10_000L)
                                     exoPlayer.seekTo(newPos)
+                                    hudInteractionTick++
                                 }
                             )
 
@@ -700,6 +777,7 @@ fun PlayerScreen(
                                 contentDescription = if (isPlaying) "Pausar" else "Continuar",
                                 onClick = {
                                     if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
+                                    hudInteractionTick++
                                 },
                                 modifier = Modifier.focusRequester(playPauseFocusRequester)
                             )
@@ -709,8 +787,9 @@ fun PlayerScreen(
                                 icon = Icons.Filled.Forward10,
                                 contentDescription = "+10s",
                                 onClick = {
-                                    val newPos = (exoPlayer.currentPosition + 10000L).coerceAtMost(exoPlayer.duration)
+                                    val newPos = computeSafeSeekPosition(exoPlayer.currentPosition, exoPlayer.duration, 10_000L)
                                     exoPlayer.seekTo(newPos)
+                                    hudInteractionTick++
                                 }
                             )
 
@@ -753,7 +832,31 @@ fun PlayerScreen(
     }
 }
 
-private fun playSource(player: ExoPlayer, source: StreamSource, startPositionMs: Long = 0L) {
+internal fun computeSafeSeekPosition(currentPosMs: Long, durationMs: Long, deltaMs: Long): Long {
+    val target = (currentPosMs.coerceAtLeast(0L) + deltaMs).coerceAtLeast(0L)
+    return if (durationMs > 0L && durationMs != C.TIME_UNSET) {
+        target.coerceAtMost(durationMs)
+    } else {
+        target
+    }
+}
+
+internal fun inferMimeType(source: StreamSource): String? {
+    val url = source.file
+    return when {
+        url.contains(".m3u8", ignoreCase = true) -> MimeTypes.APPLICATION_M3U8
+        url.contains(".mp4", ignoreCase = true) -> MimeTypes.APPLICATION_MP4
+        source.type.equals("hls", ignoreCase = true) -> MimeTypes.APPLICATION_M3U8
+        else -> null
+    }
+}
+
+private fun playSource(
+    player: ExoPlayer,
+    source: StreamSource,
+    startPositionMs: Long = 0L,
+    forceAutoDetect: Boolean = false
+) {
     try {
         val httpDataSourceFactory = DefaultHttpDataSource.Factory()
             .setUserAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36")
@@ -764,10 +867,8 @@ private fun playSource(player: ExoPlayer, source: StreamSource, startPositionMs:
         val mediaItem = MediaItem.Builder()
             .setUri(source.file)
             .apply {
-                if (source.file.contains(".m3u8") || source.type == "hls") {
-                    setMimeType(MimeTypes.APPLICATION_M3U8)
-                } else {
-                    setMimeType(MimeTypes.APPLICATION_MP4)
+                if (!forceAutoDetect) {
+                    inferMimeType(source)?.let { setMimeType(it) }
                 }
             }
             .build()

@@ -37,8 +37,17 @@ class MegaEmbedRepository {
         isTv: Boolean,
         season: Int = 1,
         episode: Int = 1
-    ): List<StreamSource> = withContext(Dispatchers.IO) {
+    ): List<StreamSource> = getStreamSourcesWithDomain(tmdbId, isTv, season, episode, emptySet()).second
+
+    suspend fun getStreamSourcesWithDomain(
+        tmdbId: Int,
+        isTv: Boolean,
+        season: Int = 1,
+        episode: Int = 1,
+        excludedDomains: Set<String> = emptySet()
+    ): Pair<String?, List<StreamSource>> = withContext(Dispatchers.IO) {
         val domains = listOf("https://mgeb.lat", "https://mgeb.space")
+            .filter { it !in excludedDomains }
         val path = if (isTv) "embed/$tmdbId/$season/$episode" else "embed/$tmdbId"
 
         for (domain in domains) {
@@ -75,13 +84,13 @@ class MegaEmbedRepository {
 
                 if (!sourcesFound.isNullOrEmpty()) {
                     AppLog.d("MegaEmbedRepo", "Fontes válidas encontradas (${sourcesFound.size}) para TMDB $tmdbId via $domain")
-                    return@withContext sourcesFound
+                    return@withContext Pair(domain, sourcesFound)
                 }
             } catch (e: Exception) {
                 AppLog.e("MegaEmbedRepo", "Erro ao buscar streams no domínio $domain: ${e.message}")
             }
         }
-        emptyList()
+        Pair(null, emptyList())
     }
 
     /**

@@ -5,6 +5,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pedro.cinetv.data.api.TmdbRepository
 import com.pedro.cinetv.data.model.TmdbItem
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -44,11 +46,18 @@ class HomeViewModel(
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null)
             try {
-                repository.syncConfiguration()
-                val trending = repository.getTrending()
-                val movies = repository.getPopularMovies()
-                val series = repository.getPopularTv()
-                val nowPlaying = repository.getNowPlaying()
+                val (trending, movies, series, nowPlaying) = coroutineScope {
+                    val trendingDef = async { repository.getTrending() }
+                    val moviesDef = async { repository.getPopularMovies() }
+                    val seriesDef = async { repository.getPopularTv() }
+                    val nowPlayingDef = async { repository.getNowPlaying() }
+                    CatalogResult(
+                        trending = trendingDef.await(),
+                        movies = moviesDef.await(),
+                        series = seriesDef.await(),
+                        nowPlaying = nowPlayingDef.await()
+                    )
+                }
 
                 _uiState.value = HomeUiState(
                     isLoading = false,
@@ -70,4 +79,11 @@ class HomeViewModel(
     fun updateFeatured(item: TmdbItem) {
         _uiState.value = _uiState.value.copy(featured = item)
     }
+
+    private data class CatalogResult(
+        val trending: List<TmdbItem>,
+        val movies: List<TmdbItem>,
+        val series: List<TmdbItem>,
+        val nowPlaying: List<TmdbItem>
+    )
 }

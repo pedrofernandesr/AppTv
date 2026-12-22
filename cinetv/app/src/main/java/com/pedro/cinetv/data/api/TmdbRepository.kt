@@ -34,7 +34,7 @@ class TmdbRepository(private val api: TmdbApi = TmdbClient.api) {
     suspend fun getTrending(): List<TmdbItem> = withContext(Dispatchers.IO) {
         if (!hasApiKey) return@withContext mockTrending()
         try {
-            api.getTrending().results.map { if (it.isTv) it.copy(mediaType = "tv") else it.copy(mediaType = "movie") }
+            normalizeCatalogItems(api.getTrending().results)
         } catch (e: Exception) {
             mockTrending()
         }
@@ -83,7 +83,7 @@ class TmdbRepository(private val api: TmdbApi = TmdbClient.api) {
                 .filter { it.displayTitle.contains(query, ignoreCase = true) }
         }
         try {
-            api.searchMulti(query).results.map { if (it.isTv) it.copy(mediaType = "tv") else it.copy(mediaType = "movie") }
+            normalizeCatalogItems(api.searchMulti(query).results)
         } catch (e: Exception) {
             emptyList()
         }
@@ -131,6 +131,13 @@ class TmdbRepository(private val api: TmdbApi = TmdbClient.api) {
     }
 
     companion object {
+        internal fun normalizeCatalogItems(items: List<TmdbItem>): List<TmdbItem> {
+            return items
+                .filter { !it.mediaType.equals("person", ignoreCase = true) }
+                .map { if (it.isTv) it.copy(mediaType = "tv") else it.copy(mediaType = "movie") }
+                .distinctBy { it.uniqueKey }
+        }
+
         fun mockTrending(): List<TmdbItem> = listOf(
             TmdbItem(
                 id = 872585,

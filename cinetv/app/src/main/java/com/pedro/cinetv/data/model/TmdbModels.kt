@@ -28,6 +28,9 @@ data class TmdbItem(
 
     val fullBackdropUrl: String
         get() = if (backdropPath != null) "https://image.tmdb.org/t/p/w780$backdropPath" else fullPosterUrl
+
+    val uniqueKey: String
+        get() = "${mediaType?.takeIf { it.isNotBlank() } ?: if (isTv) "tv" else "movie"}_$id"
 }
 
 data class TmdbPagedResponse(
