@@ -414,7 +414,7 @@ fun LivePlayerScreen(
             .fillMaxSize()
             .background(NeoColors.Bg)
             .focusRequester(rootFocusRequester)
-            .focusable(enabled = !isDrawerOpen && !isCatalogGridOpen)
+            .focusable()
             .onKeyEvent { keyEvent ->
                 var isShortCenterRelease = false
                 val isCenterKey = keyEvent.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_DPAD_CENTER ||

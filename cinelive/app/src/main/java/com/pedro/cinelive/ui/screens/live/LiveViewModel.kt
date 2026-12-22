@@ -74,6 +74,9 @@ class LiveViewModel(
     private var epgTimerJob: Job? = null
     private var streamResolveJob: Job? = null
 
+    @Volatile
+    private var pendingDeepTuneId: String? = null
+
     init {
         loadInitialData()
     }
@@ -146,20 +149,28 @@ class LiveViewModel(
             _isLoading.value = false
             AppLog.d(TAG, "isLoading: false (catálogo carregado: ${allChans.size} canais)")
 
-            // Seleciona canal inicial: prioriza o último canal assistido pelo usuário
+            // Seleciona canal inicial: prioriza deep-tune pendente, depois último assistido
             if (allChans.isNotEmpty() && _currentChannel.value == null) {
+                val deepId = pendingDeepTuneId
+                pendingDeepTuneId = null
+                val deepChannel = if (!deepId.isNullOrBlank()) {
+                    allChans.find { it.id.equals(deepId, ignoreCase = true) }
+                        ?: allChans.find { it.name.contains(deepId, ignoreCase = true) }
+                } else null
+
                 val lastWatchedId = ChannelPreferences.getLastChannelId()
-                val lastChannel = if (!lastWatchedId.isNullOrBlank()) {
+                val lastChannel = if (deepChannel == null && !lastWatchedId.isNullOrBlank()) {
                     allChans.find { it.id.equals(lastWatchedId, ignoreCase = true) }
                 } else null
 
-                val preferred = lastChannel
+                val preferred = deepChannel
+                    ?: lastChannel
                     ?: allChans.find { it.id.equals("sbt", ignoreCase = true) }
                     ?: allChans.find { it.id.equals("tvcultura", ignoreCase = true) }
                     ?: allChans.find { it.id.startsWith("globo", ignoreCase = true) }
                     ?: allChans.first()
 
-                AppLog.d(TAG, "Iniciando reproducao com canal: ${preferred.name} (ultimo salvo: $lastWatchedId)")
+                AppLog.d(TAG, "Iniciando reproducao com canal: ${preferred.name} (deepId=$deepId, ultimo salvo: $lastWatchedId)")
                 selectChannel(preferred)
             }
         }
@@ -289,18 +300,19 @@ class LiveViewModel(
     fun tuneChannelById(channelId: String) {
         closeCatalogGrid()
         closeDrawer()
-        viewModelScope.launch {
-            if (_allChannels.value.isEmpty()) {
-                withTimeoutOrNull(5000L) {
-                    isLoading.first { !it }
-                }
-            }
-            val all = _allChannels.value
-            val found = all.find { it.id.equals(channelId, ignoreCase = true) }
-                ?: all.find { it.name.contains(channelId, ignoreCase = true) }
-            if (found != null) {
-                selectChannel(found)
-            }
+        val all = _allChannels.value
+        if (all.isEmpty()) {
+            AppLog.d(TAG, "Catálogo ainda carregando; armazenando pendingDeepTuneId=$channelId")
+            pendingDeepTuneId = channelId
+            return
+        }
+        pendingDeepTuneId = null
+        val found = all.find { it.id.equals(channelId, ignoreCase = true) }
+            ?: all.find { it.name.contains(channelId, ignoreCase = true) }
+        if (found != null) {
+            selectChannel(found)
+        } else {
+            AppLog.w(TAG, "Deep-tune: canal não encontrado para id=$channelId", debugOnly = true)
         }
     }
 
