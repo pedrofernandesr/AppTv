@@ -80,13 +80,22 @@ import com.pedro.cinelive.ui.theme.NeoColors
 import com.pedro.cinelive.ui.theme.NeoDimens
 import com.pedro.cinelive.ui.theme.NeoType
 
-private fun isHostAllowed(targetHost: String?, streamUrl: String?): Boolean {
-    val host = targetHost?.lowercase() ?: return false
-    val streamHost = try {
-        if (!streamUrl.isNullOrBlank()) android.net.Uri.parse(streamUrl).host?.lowercase() else null
-    } catch (e: Exception) { null }
+internal fun isHostAllowed(targetHost: String?, streamUrl: String?): Boolean {
+    val host = targetHost?.lowercase()?.trimEnd('.') ?: return false
+    val streamHost = runCatching {
+        if (!streamUrl.isNullOrBlank()) java.net.URI(streamUrl).host?.lowercase()?.trimEnd('.') else null
+    }.getOrNull()
 
-    val baseDomains = listOf("rdcanais.org", "reidosembeds.lat", "rdembed.lat", "localhost.tattoo")
+    val baseDomains = listOf(
+        "rdcanais.org",
+        "reidosembeds.lat",
+        "rdembed.lat",
+        "localhost.tattoo",
+        "penterosa.lat",
+        "dadinhodetapioca.fun",
+        "mastruzcomleite.site",
+        "pescaplay.store"
+    )
     val allowedDomains = if (streamHost != null) baseDomains + streamHost else baseDomains
 
     return allowedDomains.any { allowed ->
@@ -130,6 +139,9 @@ val ALLOWED_WEB_EMBED_ORIGINS: Set<String> = setOf(
     "https://pescaplay.store",
     "https://localhost.tattoo"
 )
+
+private val ALLOWED_WEB_EMBED_ORIGINS_JS: String =
+    ALLOWED_WEB_EMBED_ORIGINS.joinToString(prefix = "[", postfix = "]") { "'$it'" }
 
 @OptIn(UnstableApi::class)
 @SuppressLint("SetJavaScriptEnabled")
@@ -481,11 +493,14 @@ fun LivePlayerScreen(
                                 activeWebView?.evaluateJavascript(
                                     """
                                     (function() {
-                                        // Envia postMessage para os iframes filhos diretos (cada iframe valida evt.source === window.parent e repassa aos sub-iframes)
+                                        // Envia postMessage apenas para origens autorizadas dos iframes filhos diretos
                                         try {
+                                            var allowedOrigins = $ALLOWED_WEB_EMBED_ORIGINS_JS;
                                             for (var f = 0; f < window.frames.length; f++) {
-                                                try { window.frames[f].postMessage('cine-play', '*'); } catch(e) {}
-                                                try { window.frames[f].postMessage('cine-unmute', '*'); } catch(e) {}
+                                                for (var o = 0; o < allowedOrigins.length; o++) {
+                                                    try { window.frames[f].postMessage('cine-play', allowedOrigins[o]); } catch(e) {}
+                                                    try { window.frames[f].postMessage('cine-unmute', allowedOrigins[o]); } catch(e) {}
+                                                }
                                             }
                                         } catch(e) {}
 
@@ -673,6 +688,8 @@ fun LivePlayerScreen(
                                     cacheMode = WebSettings.LOAD_DEFAULT
                                     setSupportMultipleWindows(false)
                                     javaScriptCanOpenWindowsAutomatically = false
+                                    allowFileAccess = false
+                                    allowContentAccess = false
                                     // MIXED_CONTENT_ALWAYS_ALLOW: necessário para carregar chunks HLS e fontes em http dentro de embeds https
                                     mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
                                     userAgentString = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
@@ -815,8 +832,11 @@ fun LivePlayerScreen(
                                                     console.log('[CineFrameInjection] postMessage recebido (' + JSON.stringify(data) + ') em ' + location.href);
                                                     safePlayAndUnmute('postMessage');
                                                     try {
+                                                        var allowedOrigins = $ALLOWED_WEB_EMBED_ORIGINS_JS;
                                                         for (var f = 0; f < window.frames.length; f++) {
-                                                            try { window.frames[f].postMessage(data, '*'); } catch(e) {}
+                                                            for (var o = 0; o < allowedOrigins.length; o++) {
+                                                                try { window.frames[f].postMessage(data, allowedOrigins[o]); } catch(e) {}
+                                                            }
                                                         }
                                                     } catch(e) {}
                                                 }
@@ -979,9 +999,9 @@ fun LivePlayerScreen(
                                         if (scheme != "http" && scheme != "https") {
                                             return true
                                         }
-                                        if (request.isForMainFrame && !request.hasGesture()) {
+                                        if (request.isForMainFrame) {
                                             val targetHost = uri.host
-                                            val currentUrl = currentStream?.url
+                                            val currentUrl = viewModel.currentStream.value?.url
                                             if (!isHostAllowed(targetHost, currentUrl)) {
                                                 AppLog.w("CineLiveWeb", "Bloqueando redirecionamento de frame principal para host não autorizado: $uri", debugOnly = true)
                                                 return true
