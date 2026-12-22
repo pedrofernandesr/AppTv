@@ -19,6 +19,8 @@ class LivePlayerHostAllowlistTest {
             "reidosembeds.lat",
             "rdembed.lat",
             "v1.rdembed.lat",
+            "rdembed.online",
+            "v1.rdembed.online",
             "localhost.tattoo",
             "penterosa.lat",
             "dadinhodetapioca.fun",
