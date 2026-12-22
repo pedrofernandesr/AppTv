@@ -344,10 +344,10 @@ fun LivePlayerScreen(
         }
     }
 
-    // Foca na raiz, no catálogo ou no drawer com retries e logs
+    // Foca na raiz, no catálogo ou no drawer imediatamente com retries e logs
     suspend fun safeRequestFocus(requester: FocusRequester, targetName: String) {
         for (attempt in 1..3) {
-            delay(20L * attempt)
+            if (attempt > 1) delay(20L * attempt)
             val result = runCatching { requester.requestFocus() }
             if (result.isSuccess) {
                 AppLog.d("CineLiveFocus", "Foco aplicado com sucesso em $targetName na tentativa $attempt")
@@ -413,20 +413,6 @@ fun LivePlayerScreen(
         modifier = modifier
             .fillMaxSize()
             .background(NeoColors.Bg)
-            .onPreviewKeyEvent { keyEvent ->
-                if (keyEvent.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_MENU) {
-                    if (keyEvent.type == KeyEventType.KeyDown && keyEvent.nativeKeyEvent.repeatCount == 0) {
-                        when {
-                            isCatalogGridOpen -> viewModel.closeCatalogGrid()
-                            isDrawerOpen -> viewModel.closeDrawer()
-                            else -> viewModel.openDrawer()
-                        }
-                    }
-                    // Consome KeyDown e KeyUp para impedir vazamento ao Activity / TCL_IME
-                    return@onPreviewKeyEvent true
-                }
-                false
-            }
             .focusRequester(rootFocusRequester)
             .focusable(enabled = !isDrawerOpen && !isCatalogGridOpen)
             .onKeyEvent { keyEvent ->
