@@ -21,10 +21,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.Forward10
-import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Replay10
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -35,6 +32,9 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
@@ -761,9 +761,8 @@ fun PlayerScreen(
                             )
 
                             // Voltar 10s
-                            NeoIconButton(
-                                icon = Icons.Filled.Replay10,
-                                contentDescription = "-10s",
+                            NeoPillButton(
+                                text = "-10S",
                                 onClick = {
                                     val newPos = computeSafeSeekPosition(exoPlayer.currentPosition, exoPlayer.duration, -10_000L)
                                     exoPlayer.seekTo(newPos)
@@ -773,7 +772,7 @@ fun PlayerScreen(
 
                             // Play / Pause (Foco inicial com playPauseFocusRequester)
                             NeoIconButton(
-                                icon = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                icon = if (isPlaying) PauseIcon else Icons.Filled.PlayArrow,
                                 contentDescription = if (isPlaying) "Pausar" else "Continuar",
                                 onClick = {
                                     if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
@@ -783,9 +782,8 @@ fun PlayerScreen(
                             )
 
                             // Avançar 10s
-                            NeoIconButton(
-                                icon = Icons.Filled.Forward10,
-                                contentDescription = "+10s",
+                            NeoPillButton(
+                                text = "+10S",
                                 onClick = {
                                     val newPos = computeSafeSeekPosition(exoPlayer.currentPosition, exoPlayer.duration, 10_000L)
                                     exoPlayer.seekTo(newPos)
@@ -830,6 +828,29 @@ fun PlayerScreen(
     LaunchedEffect(Unit) {
         rootFocusRequester.requestFocus()
     }
+}
+
+private val PauseIcon: ImageVector by lazy {
+    ImageVector.Builder(
+        name = "Pause",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f
+    ).apply {
+        path(fill = SolidColor(Color.White)) {
+            moveTo(6f, 5f)
+            lineTo(10f, 5f)
+            lineTo(10f, 19f)
+            lineTo(6f, 19f)
+            close()
+            moveTo(14f, 5f)
+            lineTo(18f, 5f)
+            lineTo(18f, 19f)
+            lineTo(14f, 19f)
+            close()
+        }
+    }.build()
 }
 
 internal fun computeSafeSeekPosition(currentPosMs: Long, durationMs: Long, deltaMs: Long): Long {
