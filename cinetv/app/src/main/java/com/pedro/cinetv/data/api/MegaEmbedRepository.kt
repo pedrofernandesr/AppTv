@@ -1,6 +1,6 @@
 package com.pedro.cinetv.data.api
 
-import android.util.Log
+import com.pedro.cinetv.util.AppLog
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import com.pedro.cinetv.data.model.StreamSource
@@ -44,7 +44,7 @@ class MegaEmbedRepository {
         for (domain in domains) {
             val url = "$domain/$path"
             try {
-                Log.d("MegaEmbedRepo", "Consultando streams em: $url")
+                AppLog.d("MegaEmbedRepo", "Consultando streams em: $url")
                 val request = Request.Builder()
                     .url(url)
                     .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36")
@@ -68,17 +68,17 @@ class MegaEmbedRepository {
                         val body = response.body?.string().orEmpty()
                         parseSourcesFromBody(body, tmdbId)
                     } else {
-                        Log.w("MegaEmbedRepo", "HTTP ${response.code} ao consultar $url")
+                        AppLog.w("MegaEmbedRepo", "HTTP ${response.code} ao consultar $url")
                         null
                     }
                 }
 
                 if (!sourcesFound.isNullOrEmpty()) {
-                    Log.d("MegaEmbedRepo", "Fontes válidas encontradas (${sourcesFound.size}) para TMDB $tmdbId via $domain")
+                    AppLog.d("MegaEmbedRepo", "Fontes válidas encontradas (${sourcesFound.size}) para TMDB $tmdbId via $domain")
                     return@withContext sourcesFound
                 }
             } catch (e: Exception) {
-                Log.e("MegaEmbedRepo", "Erro ao buscar streams no domínio $domain: ${e.message}")
+                AppLog.e("MegaEmbedRepo", "Erro ao buscar streams no domínio $domain: ${e.message}")
             }
         }
         emptyList()
@@ -105,7 +105,7 @@ class MegaEmbedRepository {
                     return validList
                 }
             } catch (e: Exception) {
-                Log.w("MegaEmbedRepo", "Falha ao converter JSON balanceado para TMDB $tmdbId: ${e.message}")
+                AppLog.w("MegaEmbedRepo", "Falha ao converter JSON balanceado para TMDB $tmdbId: ${e.message}")
             }
         }
 
@@ -122,7 +122,7 @@ class MegaEmbedRepository {
                     return validList
                 }
             } catch (e: Exception) {
-                Log.w("MegaEmbedRepo", "Falha no regex de fallback para TMDB $tmdbId: ${e.message}")
+                AppLog.w("MegaEmbedRepo", "Falha no regex de fallback para TMDB $tmdbId: ${e.message}")
             }
         }
 
@@ -137,7 +137,7 @@ class MegaEmbedRepository {
         }.distinctBy { it.file }.toList()
 
         if (directSources.isNotEmpty()) {
-            Log.d("MegaEmbedRepo", "Fontes recuperadas pelo fallback de URLs diretas: ${directSources.size}")
+            AppLog.d("MegaEmbedRepo", "Fontes recuperadas pelo fallback de URLs diretas: ${directSources.size}")
             return directSources
         }
 

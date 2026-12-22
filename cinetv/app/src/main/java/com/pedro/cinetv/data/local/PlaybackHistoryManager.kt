@@ -1,7 +1,7 @@
 package com.pedro.cinetv.data.local
 
 import android.content.Context
-import android.util.Log
+import com.pedro.cinetv.util.AppLog
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import com.pedro.cinetv.data.model.TmdbItem
@@ -144,11 +144,11 @@ object PlaybackHistoryManager {
             val trimmed = history.take(20)
             editor.putString(KEY_HISTORY_ITEMS, gson.toJson(trimmed))
         } catch (e: Exception) {
-            Log.w("PlaybackHistory", "Erro ao serializar continuar assistindo: ${e.message}")
+            AppLog.w("PlaybackHistory", "Erro ao serializar continuar assistindo: ${e.message}")
         }
 
         editor.apply()
-        Log.d("PlaybackHistory", "Progresso salvo para item $itemId: $positionMs ms / $durationMs ms")
+        AppLog.d("PlaybackHistory", "Progresso salvo para item $itemId: $positionMs ms / $durationMs ms")
     }
 
     fun getContinueWatchingList(context: Context): List<ContinueWatchingItem> {

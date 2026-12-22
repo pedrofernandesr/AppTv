@@ -1,7 +1,7 @@
 package com.pedro.cinetv.ui.screens.player
 
 import android.annotation.SuppressLint
-import android.util.Log
+import com.pedro.cinetv.util.AppLog
 import android.view.KeyEvent
 import android.view.ViewGroup
 import android.webkit.*
@@ -128,7 +128,7 @@ fun PlayerScreen(
 
                     override fun onPlayerError(error: PlaybackException) {
                         isBuffering = false
-                        Log.e("CineTV_Player", "Erro ExoPlayer: ${error.errorCodeName} - ${error.message}")
+                        AppLog.e("CineTV_Player", "Erro ExoPlayer: ${error.errorCodeName} - ${error.message}")
                         if (sources.size > 1 && currentSourceIndex < sources.size - 1) {
                             currentSourceIndex++
                             playSource(this@apply, sources[currentSourceIndex], currentPositionMs)
@@ -215,7 +215,7 @@ fun PlayerScreen(
         }
 
         // 2. Fallback: Extração via Headless WebView se OkHttp falhar
-        Log.d("CineTV_Player", "Iniciando extração via Headless WebView...")
+        AppLog.d("CineTV_Player", "Iniciando extração via Headless WebView...")
         val targetUrl = if (isTv) "https://mgeb.lat/embed/${item.id}/$season/$episode" else "https://mgeb.lat/embed/${item.id}"
         headlessWebView.loadUrl(targetUrl)
 
@@ -233,14 +233,14 @@ fun PlayerScreen(
                         val parsed: List<StreamSource> = gson.fromJson(cleaned, listType)
                         val valid = parsed.filter { it.file.isNotBlank() }
                         if (valid.isNotEmpty()) {
-                            Log.d("CineTV_Player", "Headless WebView extraiu ${valid.size} fontes com sucesso!")
+                            AppLog.d("CineTV_Player", "Headless WebView extraiu ${valid.size} fontes com sucesso!")
                             sources = valid
                             currentSourceIndex = 0
                             isLoadingSources = false
                             playSource(exoPlayer, valid[0], savedPos)
                         }
                     } catch (e: Exception) {
-                        Log.e("CineTV_Player", "Erro ao deserializar fontes do WebView: ${e.message}")
+                        AppLog.e("CineTV_Player", "Erro ao deserializar fontes do WebView: ${e.message}")
                     }
                 }
             }
@@ -765,7 +765,7 @@ private fun playSource(player: ExoPlayer, source: StreamSource, startPositionMs:
         }
         player.playWhenReady = true
     } catch (e: Exception) {
-        e.printStackTrace()
+        AppLog.e("CineTV_Player", "Erro ao iniciar reprodução da fonte", e)
     }
 }
 
