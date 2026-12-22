@@ -457,7 +457,7 @@ fun LivePlayerScreen(
                                 val isDocStartSupported = WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT) && !simulateNoFeatures
                                 val isWebMessageSupported = WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) && !simulateNoFeatures
                                 val isAnyPermittedFramePlaying = if (isWebMessageSupported) framePlayingMap.values.any { it } else false
-                                val chanceOfVideoPlaying = isAudioPlaying || isAnyPermittedFramePlaying || !isWebMessageSupported || !isDocStartSupported
+                                val chanceOfVideoPlaying = isAudioPlaying || isAnyPermittedFramePlaying
 
                                 AppLog.d("CineLiveWeb", "[DPAD_CENTER] isAudioPlaying=$isAudioPlaying, framePlaying=$isAnyPermittedFramePlaying, chanceOfPlaying=$chanceOfVideoPlaying, webMsgSupported=$isWebMessageSupported, docStartSupported=$isDocStartSupported")
 
