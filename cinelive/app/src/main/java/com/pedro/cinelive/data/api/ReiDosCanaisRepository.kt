@@ -82,6 +82,62 @@ class ReiDosCanaisRepository(
             "espnextra" to "http://45.162.64.114/ESPN_EXTRA/index.m3u8"
         )
 
+        internal fun resolveGloboRdembedSlug(channelKey: String): String? {
+            if (!channelKey.contains("globo") || channelKey.contains("globonews") || channelKey.contains("globoplay")) {
+                return null
+            }
+            return when {
+                channelKey.contains("rj") || channelKey.contains("rio") -> "globorj"
+                channelKey.contains("sp") || channelKey.contains("paulo") -> "globosp"
+                channelKey.contains("mg") || channelKey.contains("minas") -> "globomg"
+                channelKey.contains("ba") || channelKey.contains("bahia") -> "globoba"
+                channelKey.contains("df") || channelKey.contains("distrito") -> "globodf"
+                channelKey.contains("go") || channelKey.contains("goias") -> "globogo"
+                channelKey.contains("rs") || channelKey.contains("sul") -> "globors"
+                channelKey.contains("am") || channelKey.contains("amazonas") -> "globoam"
+                channelKey.contains("al") || channelKey.contains("alagoas") -> "globoal"
+                channelKey.contains("ms") -> "globoms"
+                else -> null
+            }
+        }
+
+        /**
+         * Mantém os embeds oficiais da API Rei dos Canais SEMPRE em primeiro lugar (índice 0+)
+         * e anexa os sinais alternativos (HLS direto / Rei dos Embeds) apenas como fallback secundário.
+         */
+        internal fun appendFallbackEmbeds(channel: ChannelItem): ChannelItem {
+            val channelKey = channel.id.lowercase().trim()
+            val embeds = channel.embeds.toMutableList()
+            val existingUrls = embeds.mapNotNull { it.embedUrl?.trim()?.lowercase() }.toMutableSet()
+
+            val directUrl = DIRECT_STREAM_MAP[channelKey]
+            if (directUrl != null && existingUrls.add(directUrl.lowercase())) {
+                embeds.add(
+                    ChannelEmbed(
+                        provider = "Sinal Direto Alternativo",
+                        quality = "HD",
+                        embedUrl = directUrl
+                    )
+                )
+            }
+
+            val rdembedSlug = resolveGloboRdembedSlug(channelKey)
+            if (rdembedSlug != null) {
+                val rdembedUrl = "https://v1.rdembed.lat/$rdembedSlug"
+                if (existingUrls.add(rdembedUrl.lowercase())) {
+                    embeds.add(
+                        ChannelEmbed(
+                            provider = "Servidor Alternativo",
+                            quality = "HD",
+                            embedUrl = rdembedUrl
+                        )
+                    )
+                }
+            }
+
+            return if (embeds.size == channel.embeds.size) channel else channel.copy(embeds = embeds)
+        }
+
         internal fun normalizeCategoryName(raw: String?, fallback: String = "Variedades"): String {
             val trimmed = raw?.trim()
             if (trimmed.isNullOrEmpty()) return fallback
@@ -274,16 +330,18 @@ class ReiDosCanaisRepository(
                         val providerName = embed.provider ?: "Globo"
                         val slugFromUrl = embed.embedUrl?.substringAfterLast("/")?.lowercase() ?: "globo"
                         expandedList.add(
-                            channel.copy(
-                                id = slugFromUrl,
-                                name = providerName,
-                                category = "Canais Abertos",
-                                embeds = listOf(embed)
+                            appendFallbackEmbeds(
+                                channel.copy(
+                                    id = slugFromUrl,
+                                    name = providerName,
+                                    category = "Canais Abertos",
+                                    embeds = listOf(embed)
+                                )
                             )
                         )
                     }
                 } else {
-                    expandedList.add(channel)
+                    expandedList.add(appendFallbackEmbeds(channel))
                 }
             }
         }
@@ -425,11 +483,11 @@ class ReiDosCanaisRepository(
     suspend fun fetchLiveSports(): Result<List<SportsEvent>> = fetchSports("live")
 
     /**
-     * Resolve a URL de stream do canal.
-     * 1. Prioriza fluxos diretos HLS .m3u8 de alta estabilidade para ExoPlayer nativo.
-     * 2. Caso o canal venha da API do Rei dos Canais, inspeciona o iframe interno para extrair
-     *    o parâmetro ?m3u8= ou o player interno direto (bypassing sbChecker do rdcanais.org).
-     * 3. Fallback inteligente para WebView TV otimizada.
+     * Resolve a URL de stream do canal respeitando estritamente a ordem de `channel.embeds`:
+     * 1. Nos canais presentes na API Rei dos Canais, o embed da API Rei dos Canais é SEMPRE a 1ª opção (embedIndex = 0),
+     *    inspecionando o iframe interno para extrair ?m3u8= direto ou o player interno.
+     * 2. Sinais alternativos (HLS direto de contingência / Rei dos Embeds) entram apenas nos índices seguintes (fallback / Trocar servidor).
+     * 3. Canais exclusivos do catálogo complementar resolvem seu próprio embed (Rei dos Embeds).
      */
     suspend fun resolveStream(channel: ChannelItem, embedIndex: Int = 0): ResolvedStream = withContext(Dispatchers.IO) {
         val channelKey = channel.id.lowercase().trim()
@@ -440,52 +498,6 @@ class ReiDosCanaisRepository(
         if (cached != null) {
             AppLog.d(TAG, "Canal ${channel.name} (embed $embedIndex) recuperado do cache de stream: ${cached.url}")
             return@withContext cached
-        }
-
-        // 1. Verifica se temos stream direto verificado de alta confiabilidade (apenas para servidor primário)
-        if (embedIndex == 0) {
-            val directUrl = DIRECT_STREAM_MAP[channelKey]
-            if (directUrl != null) {
-                AppLog.d(TAG, "Canal ${channel.name} mapeado diretamente para HLS nativo: $directUrl")
-                val res = ResolvedStream(
-                    type = StreamType.DIRECT_M3U8,
-                    url = directUrl
-                )
-                streamCache[cacheKey] = res
-                return@withContext res
-            }
-
-            // 2. Afiliadas da Rede Globo: direciona para o sinal oficial verificado do Rei dos Embeds
-            // Afiliadas sem stream dedicado no Rei dos Embeds usam o player de rdcanais.pro / rdcanais.org / localhost.tattoo
-            if (channelKey.contains("globo") && !channelKey.contains("globonews") && !channelKey.contains("globoplay")) {
-                val rdembedSlug = when {
-                    channelKey.contains("rj") || channelKey.contains("rio") -> "globorj"
-                    channelKey.contains("sp") || channelKey.contains("paulo") -> "globosp"
-                    channelKey.contains("mg") || channelKey.contains("minas") -> "globomg"
-                    channelKey.contains("ba") || channelKey.contains("bahia") -> "globoba"
-                    channelKey.contains("df") || channelKey.contains("distrito") -> "globodf"
-                    channelKey.contains("go") || channelKey.contains("goias") -> "globogo"
-                    channelKey.contains("rs") || channelKey.contains("sul") -> "globors"
-                    channelKey.contains("am") || channelKey.contains("amazonas") -> "globoam"
-                    channelKey.contains("al") || channelKey.contains("alagoas") -> "globoal"
-                    channelKey.contains("ms") -> "globoms"
-                    else -> null
-                }
-                if (rdembedSlug != null) {
-                    val targetUrl = "https://v1.rdembed.lat/$rdembedSlug"
-                    AppLog.d(TAG, "Canal Globo ${channel.name} mapeado com segurança para Rei dos Embeds: $targetUrl")
-                    val res = ResolvedStream(
-                        type = StreamType.WEB_EMBED,
-                        url = targetUrl,
-                        headers = mapOf(
-                            "Referer" to "https://reidosembeds.lat/",
-                            "Origin" to "https://reidosembeds.lat"
-                        )
-                    )
-                    streamCache[cacheKey] = res
-                    return@withContext res
-                }
-            }
         }
 
         val embed = channel.embeds.getOrNull(embedIndex) ?: channel.embeds.firstOrNull()
