@@ -5,25 +5,26 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
@@ -128,19 +129,34 @@ fun DetailsScreen(
             contentScale = ContentScale.Crop,
             modifier = Modifier
                 .fillMaxSize()
-                .graphicsLayer { alpha = 0.35f }
+                .graphicsLayer { alpha = 0.36f }
         )
 
-        // Gradiente Escuro
+        // Gradiente vertical cinematográfico
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        listOf(
-                            NeoColors.Bg.copy(alpha = 0.7f),
-                            NeoColors.Bg.copy(alpha = 0.95f),
-                            NeoColors.Bg
+                        colorStops = arrayOf(
+                            0.0f to NeoColors.Bg.copy(alpha = 0.65f),
+                            0.45f to NeoColors.Bg.copy(alpha = 0.88f),
+                            1.0f to NeoColors.Bg
+                        )
+                    )
+                )
+        )
+
+        // Gradiente lateral sutil para destacar o conteúdo à esquerda
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.horizontalGradient(
+                        colorStops = arrayOf(
+                            0.0f to NeoColors.Bg.copy(alpha = 0.84f),
+                            0.55f to NeoColors.Bg.copy(alpha = 0.42f),
+                            1.0f to Color.Transparent
                         )
                     )
                 )
@@ -148,25 +164,27 @@ fun DetailsScreen(
 
         LazyColumn(
             state = detailsListState,
-            contentPadding = PaddingValues(start = 52.dp, end = 52.dp, top = 24.dp, bottom = 72.dp),
+            contentPadding = PaddingValues(start = NeoDimens.SafeH, end = NeoDimens.SafeH, top = 24.dp, bottom = 72.dp),
             modifier = Modifier.fillMaxSize()
         ) {
             // CABEÇALHO COM BOTÃO VOLTAR
             item(key = "header_back") {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(bottom = 20.dp)
+                    modifier = Modifier.padding(bottom = 22.dp)
                 ) {
                     NeoButton(
-                        text = "< VOLTAR",
+                        text = "Voltar",
                         onClick = onBackClicked,
                         variant = NeoButtonVariant.Secondary
                     )
                     Spacer(modifier = Modifier.width(16.dp))
                     Text(
-                        text = "DETALHES // ${item.displayTitle.uppercase()}",
+                        text = item.displayTitle,
                         style = NeoType.Badge,
-                        color = NeoColors.TextSecondary
+                        color = NeoColors.TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -177,8 +195,10 @@ fun DetailsScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    NeoBadge(text = item.year)
-                    NeoBadge(text = if (isTv) "SÉRIE" else "FILME")
+                    if (item.year.isNotBlank()) {
+                        NeoBadge(text = item.year)
+                    }
+                    NeoBadge(text = if (isTv) "Série" else "Filme")
                     if (item.voteAverage > 0) {
                         NeoRatingBar(voteAverage = item.voteAverage)
                     }
@@ -192,17 +212,17 @@ fun DetailsScreen(
                     color = NeoColors.TextPrimary
                 )
 
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(16.dp))
 
                 NeoMetadataStripe {
                     Text(
-                        text = "SINOPSE //",
+                        text = "Sinopse",
                         style = NeoType.Badge,
-                        color = NeoColors.Yellow
+                        color = NeoColors.Accent
                     )
-                    Spacer(modifier = Modifier.height(4.dp))
+                    Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = item.overview.ifBlank { "NENHUMA SINOPSE DISPONÍVEL." },
+                        text = item.overview.ifBlank { "Nenhuma sinopse disponível." },
                         style = NeoType.Body,
                         color = NeoColors.TextSecondary,
                         modifier = Modifier.widthIn(max = 760.dp)
@@ -231,40 +251,41 @@ fun DetailsScreen(
 
                 if (hasProgress) {
                     val progressRatio = if (savedDur > 0) (savedPos.toFloat() / savedDur.toFloat()).coerceIn(0f, 1f) else 0f
-                    val epLabel = if (isTv) " (T${currentSeason}E${targetEpisode})" else ""
-                    Column(modifier = Modifier.padding(bottom = 16.dp)) {
+                    val epLabel = if (isTv) " · T${currentSeason}E${targetEpisode}" else ""
+                    Column(modifier = Modifier.padding(bottom = 18.dp)) {
                         Text(
-                            text = "CONTINUAR DE ONDE PAROU$epLabel: ${formatTime(savedPos)} / ${formatTime(savedDur)}",
-                            style = NeoType.Badge,
-                            color = NeoColors.Yellow
+                            text = "Retomar$epLabel · ${formatTime(savedPos)} / ${formatTime(savedDur)}",
+                            style = NeoType.Timecode,
+                            color = NeoColors.Accent
                         )
-                        Spacer(modifier = Modifier.height(6.dp))
+                        Spacer(modifier = Modifier.height(8.dp))
                         Box(
                             modifier = Modifier
-                                .width(300.dp)
-                                .height(4.dp)
-                                .background(NeoColors.Surface, RectangleShape)
-                                .border(1.dp, NeoColors.BorderRest, RectangleShape)
+                                .width(320.dp)
+                                .height(5.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(Color.White.copy(alpha = 0.2f))
                         ) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxHeight()
                                     .fillMaxWidth(progressRatio)
-                                    .background(NeoColors.Yellow, RectangleShape)
+                                    .clip(RoundedCornerShape(50))
+                                    .background(NeoColors.Accent)
                             )
                         }
                     }
                 }
 
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     NeoButton(
                         text = when {
-                            hasProgress -> "[ CONTINUAR // ${formatTime(savedPos)} ]"
-                            isTv -> "[ ASSISTIR SÉRIE ]"
-                            else -> "[ ASSISTIR AGORA ]"
+                            hasProgress -> "Continuar · ${formatTime(savedPos)}"
+                            isTv -> "Assistir série"
+                            else -> "Assistir agora"
                         },
                         onClick = {
                             onPlayVideo(targetSeason, targetEpisode, null)
@@ -275,7 +296,7 @@ fun DetailsScreen(
 
                     if (hasProgress) {
                         NeoButton(
-                            text = "[ DO INÍCIO ]",
+                            text = "Do início",
                             onClick = {
                                 PlaybackHistoryManager.clearPlaybackPosition(context, item.id)
                                 savedPos = 0L
@@ -289,7 +310,7 @@ fun DetailsScreen(
 
                     if (inContinueWatching || hasProgress) {
                         NeoButton(
-                            text = "[ EXCLUIR DO HISTÓRICO ]",
+                            text = "Remover do histórico",
                             onClick = {
                                 PlaybackHistoryManager.clearPlaybackPosition(context, item.id)
                                 savedPos = 0L
@@ -316,20 +337,20 @@ fun DetailsScreen(
                             .padding(bottom = 24.dp)
                     ) {
                         Text(
-                            text = "TEMPORADAS // ESCOLHA A TEMPORADA",
+                            text = "Temporadas",
                             style = NeoType.Section,
                             color = NeoColors.TextPrimary
                         )
                         Spacer(modifier = Modifier.height(12.dp))
                         LazyRow(
                             state = seasonsRowState,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                             contentPadding = PaddingValues(start = 2.dp, end = 52.dp, top = 2.dp, bottom = 6.dp)
                         ) {
                             itemsIndexed(seasons) { index, s ->
                                 val isSelected = (s.seasonNumber == currentSeason)
                                 NeoPillButton(
-                                    text = "TEMP ${s.seasonNumber}",
+                                    text = "Temp ${s.seasonNumber}",
                                     isSelected = isSelected,
                                     onClick = {
                                         if (currentSeason != s.seasonNumber) {
@@ -362,7 +383,7 @@ fun DetailsScreen(
                             .padding(bottom = 36.dp)
                     ) {
                         Text(
-                            text = "EPISÓDIOS // TEMPORADA $currentSeason",
+                            text = "Episódios · Temporada $currentSeason",
                             style = NeoType.Section,
                             color = NeoColors.TextPrimary
                         )
@@ -375,19 +396,21 @@ fun DetailsScreen(
                                     .fillMaxWidth()
                                     .height(150.dp)
                             ) {
-                                CircularProgressIndicator(color = NeoColors.Yellow)
+                                CircularProgressIndicator(color = NeoColors.Accent)
                             }
                         } else if (episodes.isEmpty()) {
+                            val emptyShape = RoundedCornerShape(NeoDimens.RadiusMd)
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .border(1.dp, NeoColors.BorderRest, RectangleShape)
-                                    .background(NeoColors.Surface, RectangleShape)
-                                    .padding(16.dp)
+                                    .clip(emptyShape)
+                                    .background(NeoColors.Surface, emptyShape)
+                                    .border(NeoDimens.BorderRest, NeoColors.BorderRest, emptyShape)
+                                    .padding(horizontal = 20.dp, vertical = 18.dp)
                             ) {
                                 Text(
-                                    text = "EPISÓDIOS CARREGANDO OU INDISPONÍVEIS.",
-                                    style = NeoType.Badge,
+                                    text = "Episódios carregando ou indisponíveis.",
+                                    style = NeoType.Body,
                                     color = NeoColors.TextMuted
                                 )
                             }

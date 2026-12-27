@@ -6,14 +6,15 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.unit.dp
 import com.pedro.cinetv.data.api.TmdbRepository
 import com.pedro.cinetv.data.model.TmdbItem
@@ -70,7 +71,7 @@ fun SearchScreen(
             modifier = Modifier.fillMaxWidth()
         ) {
             NeoButton(
-                text = "[ VOLTAR ]",
+                text = "Voltar",
                 onClick = onBackClicked,
                 variant = NeoButtonVariant.Secondary,
                 modifier = Modifier.focusRequester(backFocusRequester)
@@ -91,41 +92,47 @@ fun SearchScreen(
             )
         }
 
-        Spacer(modifier = Modifier.height(20.dp))
+        Spacer(modifier = Modifier.height(22.dp))
 
         if (isLoading) {
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier.fillMaxSize()
             ) {
-                CircularProgressIndicator(color = NeoColors.Yellow)
+                CircularProgressIndicator(color = NeoColors.Accent)
             }
         } else if (query.isBlank()) {
+            val emptyShape = RoundedCornerShape(NeoDimens.RadiusLg)
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .fillMaxSize()
-                    .border(1.dp, NeoColors.BorderRest, RectangleShape)
-                    .background(NeoColors.Surface, RectangleShape)
+                    .clip(emptyShape)
+                    .background(NeoColors.Surface, emptyShape)
+                    .border(NeoDimens.BorderRest, NeoColors.BorderRest, emptyShape)
+                    .padding(24.dp)
             ) {
                 Text(
-                    text = "DIGITE O NOME DE UM FILME OU SÉRIE PARA BUSCAR // TMDB",
-                    style = NeoType.Badge,
-                    color = NeoColors.TextMuted
+                    text = "Digite o nome de um filme ou série para buscar",
+                    style = NeoType.Body,
+                    color = NeoColors.TextSecondary
                 )
             }
         } else if (results.isEmpty()) {
+            val emptyShape = RoundedCornerShape(NeoDimens.RadiusLg)
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .fillMaxSize()
-                    .border(1.dp, NeoColors.BorderRest, RectangleShape)
-                    .background(NeoColors.Surface, RectangleShape)
+                    .clip(emptyShape)
+                    .background(NeoColors.Surface, emptyShape)
+                    .border(NeoDimens.BorderRest, NeoColors.BorderRest, emptyShape)
+                    .padding(24.dp)
             ) {
                 Text(
-                    text = "NENHUM RESULTADO ENCONTRADO PARA O TERMO: \"$query\"",
-                    style = NeoType.Badge,
-                    color = NeoColors.TextMuted
+                    text = "Nenhum resultado encontrado para \"$query\"",
+                    style = NeoType.Body,
+                    color = NeoColors.TextSecondary
                 )
             }
         } else {

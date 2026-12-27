@@ -4,17 +4,62 @@
     android:height="180dp"
     android:viewportWidth="320"
     android:viewportHeight="180">
+    <!-- Deep Matte Obsidian backdrop -->
     <path
-        android:fillColor="#0A0A1A"
+        android:fillColor="#0B0D11"
         android:pathData="M0,0h320v180h-320z" />
+
+    <!-- Elevated Slate Studio rounded card -->
     <path
-        android:strokeColor="#D5E022"
+        android:fillColor="#141820"
+        android:strokeColor="#252C3A"
+        android:strokeWidth="2"
+        android:pathData="M28,16h264a16,16 0 0,1 16,16v116a16,16 0 0,1 -16,16h-264a16,16 0 0,1 -16,-16v-116a16,16 0 0,1 16,-16z" />
+
+    <!-- Left Emblem Tile -->
+    <path
+        android:fillColor="#1E2430"
+        android:strokeColor="#252C3A"
+        android:strokeWidth="1.5"
+        android:pathData="M48,46h76a14,14 0 0,1 14,14v60a14,14 0 0,1 -14,14h-76a14,14 0 0,1 -14,-14v-60a14,14 0 0,1 14,-14z" />
+
+    <!-- Broadcast waves inside tile -->
+    <path
+        android:strokeColor="#38BDF8"
         android:strokeWidth="4"
-        android:pathData="M16,16h288v148h-288z" />
+        android:strokeLineCap="round"
+        android:pathData="M104,74a22,22 0 0,1 0,32" />
     <path
-        android:fillColor="#EF4444"
-        android:pathData="M36,36h24v24h-24z" />
+        android:strokeColor="#38BDF8"
+        android:strokeAlpha="0.55"
+        android:strokeWidth="3.5"
+        android:strokeLineCap="round"
+        android:pathData="M114,66a32,32 0 0,1 0,48" />
+
+    <!-- Pearl White Play Emblem -->
     <path
-        android:fillColor="#D5E022"
-        android:pathData="M70,36h120v18h-120z M36,80h248v48h-248z" />
+        android:fillColor="#F5F7FA"
+        android:pathData="M62,69L94,90L62,111z" />
+
+    <!-- Crimson LIVE pill indicator -->
+    <path
+        android:fillColor="#E5484D"
+        android:pathData="M170,56h54a10,10 0 0,1 0,20h-54a10,10 0 0,1 0,-20z" />
+    <path
+        android:fillColor="#F5F7FA"
+        android:pathData="M174,66m-4,0a4,4 0 1,1 8,0a4,4 0 1,1 -8,0" />
+    <path
+        android:fillColor="#F5F7FA"
+        android:pathData="M186,63.5h32a2.5,2.5 0 0,1 0,5h-32a2.5,2.5 0 0,1 0,-5z" />
+
+    <!-- Clean geometric studio signal bars (right side) -->
+    <path
+        android:fillColor="#F5F7FA"
+        android:pathData="M164,92h116a5,5 0 0,1 0,10h-116a5,5 0 0,1 0,-10z" />
+    <path
+        android:fillColor="#38BDF8"
+        android:pathData="M164,114h78a4,4 0 0,1 0,8h-78a4,4 0 0,1 0,-8z" />
+    <path
+        android:fillColor="#252C3A"
+        android:pathData="M250,114h30a4,4 0 0,1 0,8h-30a4,4 0 0,1 0,-8z" />
 </vector>

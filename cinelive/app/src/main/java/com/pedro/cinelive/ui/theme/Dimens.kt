@@ -6,21 +6,25 @@ object NeoDimens {
     val SafeH = 48.dp
     val SafeV = 27.dp
 
-    val BorderRest = 2.dp
-    val BorderFocus = 3.dp
-    val StripeAccent = 4.dp
-    val ShadowFocus = 4.dp
+    val RadiusSm = 10.dp
+    val RadiusMd = 14.dp
+    val RadiusLg = 20.dp
+    val RadiusDrawer = 24.dp
+
+    val BorderRest = 1.dp
+    val BorderFocus = 2.5.dp
+    val StripeAccent = 3.dp
 
     val DrawerW = 440.dp
-    val ChannelCardH = 70.dp
+    val ChannelCardH = 72.dp
     val ButtonH = 44.dp
     val Gap = 12.dp
     val Gap2 = 20.dp
 }
 
 object NeoMotion {
-    const val FocusMs = 150
+    const val FocusMs = 180
     const val PressMs = 90
-    const val CardScale = 1.0f
-    const val ButtonScale = 1.0f
+    const val CardScale = 1.04f
+    const val ButtonScale = 1.03f
 }

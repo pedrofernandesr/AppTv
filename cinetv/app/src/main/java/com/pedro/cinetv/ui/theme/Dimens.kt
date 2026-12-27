@@ -6,10 +6,13 @@ object NeoDimens {
     val SafeH = 52.dp
     val SafeV = 28.dp
 
-    val BorderRest = 2.dp
-    val BorderFocus = 3.dp
-    val StripeAccent = 4.dp
-    val ShadowFocus = 4.dp
+    val RadiusSm = 10.dp
+    val RadiusMd = 14.dp
+    val RadiusLg = 20.dp
+
+    val BorderRest = 1.dp
+    val BorderFocus = 2.5.dp
+    val StripeAccent = 3.dp
 
     val PosterW = 132.dp
     val PosterH = 198.dp
@@ -21,8 +24,8 @@ object NeoDimens {
 }
 
 object NeoMotion {
-    const val FocusMs = 150
+    const val FocusMs = 180
     const val PressMs = 90
-    const val PosterScale = 1.05f
-    const val ButtonScale = 1.03f
+    const val PosterScale = 1.06f
+    const val ButtonScale = 1.04f
 }

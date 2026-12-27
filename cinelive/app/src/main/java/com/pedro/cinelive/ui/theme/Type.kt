@@ -5,54 +5,52 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
-val JetBrainsMono = FontFamily.Monospace
-
 object NeoType {
     val Hero = TextStyle(
-        fontFamily = JetBrainsMono,
-        fontWeight = FontWeight.ExtraBold,
-        fontSize = 40.sp,
-        lineHeight = 44.sp,
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Bold,
+        fontSize = 36.sp,
+        lineHeight = 42.sp,
         letterSpacing = (-0.5).sp
     )
     val Section = TextStyle(
-        fontFamily = JetBrainsMono,
-        fontWeight = FontWeight.ExtraBold,
-        fontSize = 24.sp,
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 22.sp,
         lineHeight = 28.sp,
-        letterSpacing = 0.5.sp
+        letterSpacing = (-0.2).sp
     )
     val CardTitle = TextStyle(
-        fontFamily = JetBrainsMono,
-        fontWeight = FontWeight.Bold,
-        fontSize = 18.sp,
-        lineHeight = 22.sp
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 16.sp,
+        lineHeight = 21.sp
     )
     val Body = TextStyle(
-        fontFamily = JetBrainsMono,
+        fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Normal,
         fontSize = 16.sp,
         lineHeight = 24.sp
     )
     val Button = TextStyle(
-        fontFamily = JetBrainsMono,
-        fontWeight = FontWeight.Bold,
-        fontSize = 16.sp,
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 15.sp,
         lineHeight = 20.sp,
-        letterSpacing = 1.sp
+        letterSpacing = 0.2.sp
     )
     val Badge = TextStyle(
-        fontFamily = JetBrainsMono,
-        fontWeight = FontWeight.Bold,
-        fontSize = 14.sp,
-        lineHeight = 16.sp,
-        letterSpacing = 1.5.sp
-    )
-    val EpgTime = TextStyle(
-        fontFamily = JetBrainsMono,
-        fontWeight = FontWeight.Normal,
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.SemiBold,
         fontSize = 14.sp,
         lineHeight = 18.sp,
-        letterSpacing = 0.5.sp
+        letterSpacing = 0.2.sp
+    )
+    val EpgTime = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Medium,
+        fontSize = 14.sp,
+        lineHeight = 18.sp,
+        fontFeatureSettings = "tnum"
     )
 }

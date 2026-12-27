@@ -5,12 +5,12 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 
 private val DarkColorScheme = darkColorScheme(
-    primary = NeoColors.Yellow,
-    onPrimary = NeoColors.Navy,
+    primary = NeoColors.Accent,
+    onPrimary = NeoColors.OnAccent,
     primaryContainer = NeoColors.SurfaceFocused,
     onPrimaryContainer = NeoColors.TextPrimary,
-    secondary = NeoColors.Yellow,
-    onSecondary = NeoColors.Navy,
+    secondary = NeoColors.FocusRing,
+    onSecondary = NeoColors.OnFocus,
     background = NeoColors.Bg,
     onBackground = NeoColors.TextPrimary,
     surface = NeoColors.Surface,

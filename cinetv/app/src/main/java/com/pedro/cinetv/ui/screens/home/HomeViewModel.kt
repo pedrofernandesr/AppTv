@@ -70,7 +70,7 @@ class HomeViewModel(
             } catch (e: Exception) {
                 _uiState.value = HomeUiState(
                     isLoading = false,
-                    errorMessage = e.localizedMessage ?: "ERRO AO CARREGAR CATÁLOGO"
+                    errorMessage = e.localizedMessage ?: "Não foi possível carregar o catálogo"
                 )
             }
         }

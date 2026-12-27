@@ -17,8 +17,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.PlayArrow
@@ -27,17 +26,18 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
@@ -58,7 +58,6 @@ import com.pedro.cinetv.data.api.MegaEmbedRepository
 import com.pedro.cinetv.data.local.PlaybackHistoryManager
 import com.pedro.cinetv.data.model.StreamSource
 import com.pedro.cinetv.data.model.TmdbItem
-import com.pedro.cinetv.ui.components.NeoBadge
 import com.pedro.cinetv.ui.components.NeoButton
 import com.pedro.cinetv.ui.components.NeoButtonVariant
 import com.pedro.cinetv.ui.components.NeoIconButton
@@ -260,7 +259,7 @@ fun PlayerScreen(
             }
             pendingSavedPosMs = savedPos
             if (savedPos > 3000L) {
-                resumeNotice = "RETOMANDO DE ${formatTime(savedPos)}"
+                resumeNotice = "Retomando de ${formatTime(savedPos)}"
             }
         }
 
@@ -516,14 +515,14 @@ fun PlayerScreen(
                             KeyEvent.KEYCODE_MEDIA_REWIND -> {
                                 val newPos = computeSafeSeekPosition(exoPlayer.currentPosition, exoPlayer.duration, -10_000L)
                                 exoPlayer.seekTo(newPos)
-                                seekNotice = "-10S // ${formatTime(newPos)}"
+                                seekNotice = "-10s · ${formatTime(newPos)}"
                                 true
                             }
                             KeyEvent.KEYCODE_DPAD_RIGHT,
                             KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
                                 val newPos = computeSafeSeekPosition(exoPlayer.currentPosition, exoPlayer.duration, 10_000L)
                                 exoPlayer.seekTo(newPos)
-                                seekNotice = "+10S // ${formatTime(newPos)}"
+                                seekNotice = "+10s · ${formatTime(newPos)}"
                                 true
                             }
                             else -> false
@@ -548,38 +547,42 @@ fun PlayerScreen(
             modifier = Modifier.fillMaxSize()
         )
 
-        // Banner Flutuante: Retomada de Posição (Sem emojis)
+        // Banner Flutuante: Retomada de Posição
         if (resumeNotice != null && !showControls) {
+            val pillShape = RoundedCornerShape(50)
             Box(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .padding(top = 28.dp)
-                    .background(NeoColors.SurfaceFocused, RectangleShape)
-                    .border(2.dp, NeoColors.Yellow, RectangleShape)
-                    .padding(horizontal = 24.dp, vertical = 8.dp)
+                    .clip(pillShape)
+                    .background(NeoColors.SurfaceElevated.copy(alpha = 0.94f), pillShape)
+                    .border(1.dp, NeoColors.Accent, pillShape)
+                    .padding(horizontal = 22.dp, vertical = 10.dp)
             ) {
                 Text(
-                    text = "[ $resumeNotice ]",
-                    style = NeoType.Badge,
-                    color = NeoColors.Yellow
+                    text = resumeNotice!!,
+                    style = NeoType.Timecode,
+                    color = NeoColors.TextPrimary
                 )
             }
         }
 
-        // Pill Flutuante: Feedback Imediato de Seek (Sem emojis)
+        // Pill Flutuante: Feedback Imediato de Seek
         if (seekNotice != null && !showControls) {
+            val pillShape = RoundedCornerShape(50)
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(bottom = 40.dp)
-                    .background(NeoColors.Surface, RectangleShape)
-                    .border(2.dp, NeoColors.Yellow, RectangleShape)
-                    .padding(horizontal = 20.dp, vertical = 8.dp)
+                    .clip(pillShape)
+                    .background(NeoColors.SurfaceElevated.copy(alpha = 0.94f), pillShape)
+                    .border(1.dp, NeoColors.Accent, pillShape)
+                    .padding(horizontal = 20.dp, vertical = 10.dp)
             ) {
                 Text(
-                    text = "[ $seekNotice ]",
-                    style = NeoType.Badge,
-                    color = NeoColors.Yellow
+                    text = seekNotice!!,
+                    style = NeoType.Timecode,
+                    color = NeoColors.TextPrimary
                 )
             }
         }
@@ -592,13 +595,29 @@ fun PlayerScreen(
                     .fillMaxSize()
                     .background(if (isLoadingSources) NeoColors.Bg else Color.Transparent)
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    CircularProgressIndicator(color = NeoColors.Yellow)
+                val loadingShape = RoundedCornerShape(NeoDimens.RadiusLg)
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = if (isLoadingSources) {
+                        Modifier
+                            .clip(loadingShape)
+                            .background(NeoColors.Surface, loadingShape)
+                            .border(NeoDimens.BorderRest, NeoColors.BorderRest, loadingShape)
+                            .padding(horizontal = 36.dp, vertical = 28.dp)
+                    } else {
+                        Modifier
+                            .clip(loadingShape)
+                            .background(NeoColors.Surface.copy(alpha = 0.85f), loadingShape)
+                            .border(NeoDimens.BorderRest, NeoColors.BorderRest, loadingShape)
+                            .padding(horizontal = 28.dp, vertical = 20.dp)
+                    }
+                ) {
+                    CircularProgressIndicator(color = NeoColors.Accent)
                     Spacer(modifier = Modifier.height(16.dp))
                     Text(
-                        text = if (isLoadingSources) "OBTENDO STREAMS // HLS MASTER..." else "BUFFERING // AGUARDE...",
-                        style = NeoType.Badge,
-                        color = NeoColors.Yellow
+                        text = if (isLoadingSources) "Obtendo fontes de vídeo..." else "Carregando...",
+                        style = NeoType.Body,
+                        color = NeoColors.TextSecondary
                     )
                 }
             }
@@ -610,29 +629,35 @@ fun PlayerScreen(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(NeoColors.Bg.copy(alpha = 0.95f))
+                    .background(NeoColors.Bg.copy(alpha = 0.94f))
             ) {
+                val errorShape = RoundedCornerShape(NeoDimens.RadiusLg)
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.padding(32.dp)
+                    modifier = Modifier
+                        .widthIn(max = 560.dp)
+                        .clip(errorShape)
+                        .background(NeoColors.Surface, errorShape)
+                        .border(NeoDimens.BorderRest, NeoColors.BorderRest, errorShape)
+                        .padding(horizontal = 36.dp, vertical = 32.dp)
                 ) {
                     Text(
-                        text = "FALHA NA REPRODUÇÃO // MEGAEMBED",
+                        text = "Não foi possível reproduzir",
                         style = NeoType.Section,
                         color = NeoColors.Red
                     )
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
                     Text(
                         text = errorMessage!!,
                         style = NeoType.Body,
                         color = NeoColors.TextSecondary
                     )
-                    Spacer(modifier = Modifier.height(20.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Spacer(modifier = Modifier.height(24.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         val hasAltSources = sources.size > 1
                         if (hasAltSources) {
                             NeoButton(
-                                text = "[ TENTAR OUTRA FONTE ]",
+                                text = "Tentar outra fonte",
                                 onClick = {
                                     val nextIndex = (currentSourceIndex + 1) % sources.size
                                     currentSourceIndex = nextIndex
@@ -645,7 +670,7 @@ fun PlayerScreen(
                             )
                         }
                         NeoButton(
-                            text = "[ VOLTAR ]",
+                            text = "Voltar",
                             onClick = onBackClicked,
                             variant = if (hasAltSources) NeoButtonVariant.Secondary else NeoButtonVariant.Primary,
                             modifier = if (!hasAltSources) Modifier.focusRequester(errorFocusRequester) else Modifier
@@ -665,43 +690,44 @@ fun PlayerScreen(
             Box(
                 modifier = Modifier.fillMaxSize()
             ) {
-                // Barra inferior compacta: apenas um gradiente sutil na base (não tampa o filme)
+                // Dock inferior cinematográfico com gradiente suave na base
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .align(Alignment.BottomCenter)
                         .background(
                             Brush.verticalGradient(
-                                listOf(
-                                    Color.Transparent,
-                                    NeoColors.Bg.copy(alpha = 0.85f),
-                                    NeoColors.Bg.copy(alpha = 0.97f)
+                                colorStops = arrayOf(
+                                    0.0f to Color.Transparent,
+                                    0.35f to NeoColors.Bg.copy(alpha = 0.78f),
+                                    1.0f to NeoColors.Bg.copy(alpha = 0.96f)
                                 )
                             )
                         )
-                        .padding(horizontal = 40.dp, vertical = 20.dp)
+                        .padding(horizontal = 44.dp, vertical = 22.dp)
                 ) {
                     Column(
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        // Linha 1: Título e Timestamps limpos com indicação de arraste
+                        // Linha 1: Título e Timestamps tabulares limpos
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             val headerTitle = if (item.isTv || season > 0) {
-                                val epInfo = " // T${season}E${episode}" + if (!episodeTitle.isNullOrBlank()) " - ${episodeTitle.uppercase()}" else ""
-                                "${item.displayTitle.uppercase()}$epInfo"
+                                val epSuffix = if (!episodeTitle.isNullOrBlank()) " · $episodeTitle" else ""
+                                "${item.displayTitle} · T${season}E${episode}$epSuffix"
                             } else {
-                                item.displayTitle.uppercase()
+                                item.displayTitle
                             }
 
                             Text(
                                 text = headerTitle,
-                                style = NeoType.Badge,
+                                style = NeoType.CardTitle,
                                 color = NeoColors.TextPrimary,
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f, fill = false)
                             )
 
@@ -709,19 +735,19 @@ fun PlayerScreen(
 
                             val displayPos = scrubPositionMs ?: currentPositionMs
                             val timeInfo = if (scrubPositionMs != null) {
-                                "${formatTime(displayPos)} / ${formatTime(durationMs)} [ OK PARA SALTAR ]"
+                                "${formatTime(displayPos)} / ${formatTime(durationMs)} · OK para saltar"
                             } else {
                                 "${formatTime(displayPos)} / ${formatTime(durationMs)}"
                             }
 
                             Text(
                                 text = timeInfo,
-                                style = NeoType.Badge,
-                                color = NeoColors.Yellow
+                                style = NeoType.Timecode,
+                                color = if (scrubPositionMs != null) NeoColors.Accent else NeoColors.TextPrimary
                             )
                         }
 
-                        Spacer(modifier = Modifier.height(4.dp))
+                        Spacer(modifier = Modifier.height(6.dp))
 
                         // Linha 2: Barra de Progresso Interativa (Scrubber / Arraste D-Pad)
                         NeoSeekbar(
@@ -740,9 +766,9 @@ fun PlayerScreen(
                             }
                         )
 
-                        Spacer(modifier = Modifier.height(8.dp))
+                        Spacer(modifier = Modifier.height(10.dp))
 
-                        // Linha 3: Controles Minimalistas com Ícones Vetoriais e Navegação Livre
+                        // Linha 3: Controles Minimalistas com Ícones Vetoriais e Pílulas
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -762,7 +788,7 @@ fun PlayerScreen(
 
                             // Voltar 10s
                             NeoPillButton(
-                                text = "-10S",
+                                text = "-10s",
                                 onClick = {
                                     val newPos = computeSafeSeekPosition(exoPlayer.currentPosition, exoPlayer.duration, -10_000L)
                                     exoPlayer.seekTo(newPos)
@@ -783,7 +809,7 @@ fun PlayerScreen(
 
                             // Avançar 10s
                             NeoPillButton(
-                                text = "+10S",
+                                text = "+10s",
                                 onClick = {
                                     val newPos = computeSafeSeekPosition(exoPlayer.currentPosition, exoPlayer.duration, 10_000L)
                                     exoPlayer.seekTo(newPos)
@@ -791,13 +817,13 @@ fun PlayerScreen(
                                 }
                             )
 
-                            // Fontes de reprodução (Pílulas compactas, sem emojis)
+                            // Fontes de reprodução (Pílulas compactas)
                             if (sources.size > 1) {
                                 Spacer(modifier = Modifier.width(8.dp))
                                 sources.forEachIndexed { idx, src ->
                                     val isSelected = (idx == currentSourceIndex)
                                     NeoPillButton(
-                                        text = "FONTE ${idx + 1}",
+                                        text = "Fonte ${idx + 1}",
                                         isSelected = isSelected,
                                         onClick = {
                                             if (currentSourceIndex != idx) {
@@ -814,7 +840,7 @@ fun PlayerScreen(
                             if ((item.isTv || season > 0) && onPlayNextEpisode != null) {
                                 Spacer(modifier = Modifier.width(8.dp))
                                 NeoPillButton(
-                                    text = "PRÓXIMO EP",
+                                    text = "Próximo ep",
                                     onClick = { onPlayNextEpisode(season, episode + 1) }
                                 )
                             }

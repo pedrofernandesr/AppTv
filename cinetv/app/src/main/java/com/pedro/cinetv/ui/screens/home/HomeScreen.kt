@@ -4,15 +4,17 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
@@ -20,6 +22,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -29,8 +32,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
@@ -61,7 +66,7 @@ fun HomeScreen(
     var isBannerFocused by remember { mutableStateOf(true) }
     var activeFilter by remember { mutableStateOf("INICIO") }
 
-    // Lista reativa de Continuar Assistindo: recarrega sempre que a tela é apresentada
+    // Lista reativa de Continuar assistindo: recarrega sempre que a tela é apresentada
     var continueWatching by remember {
         mutableStateOf(PlaybackHistoryManager.getContinueWatchingList(context))
     }
@@ -84,7 +89,7 @@ fun HomeScreen(
         }
     }
 
-    // Foco padrão automático no botão "[ ASSISTIR AGORA ]" APENAS na abertura inicial da tela
+    // Foco padrão automático no botão principal apenas na abertura inicial da tela
     var hasRequestedInitialFocus by remember { mutableStateOf(false) }
     LaunchedEffect(state.isLoading) {
         if (!state.isLoading && !hasRequestedInitialFocus && currentFeatured != null) {
@@ -118,12 +123,20 @@ fun HomeScreen(
                 .fillMaxSize()
                 .background(NeoColors.Bg)
         ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                CircularProgressIndicator(color = NeoColors.Yellow)
+            val cardShape = RoundedCornerShape(NeoDimens.RadiusLg)
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier
+                    .clip(cardShape)
+                    .background(NeoColors.Surface, cardShape)
+                    .border(NeoDimens.BorderRest, NeoColors.BorderRest, cardShape)
+                    .padding(horizontal = 36.dp, vertical = 28.dp)
+            ) {
+                CircularProgressIndicator(color = NeoColors.Accent)
                 Spacer(modifier = Modifier.height(16.dp))
                 Text(
-                    text = "CARREGANDO CATÁLOGO // TMDB...",
-                    style = NeoType.Badge,
+                    text = "Carregando catálogo...",
+                    style = NeoType.Body,
                     color = NeoColors.TextSecondary
                 )
             }
@@ -138,20 +151,25 @@ fun HomeScreen(
                 .fillMaxSize()
                 .background(NeoColors.Bg)
         ) {
+            val cardShape = RoundedCornerShape(NeoDimens.RadiusLg)
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.padding(24.dp)
+                modifier = Modifier
+                    .clip(cardShape)
+                    .background(NeoColors.Surface, cardShape)
+                    .border(NeoDimens.BorderRest, NeoColors.BorderRest, cardShape)
+                    .padding(horizontal = 36.dp, vertical = 28.dp)
             ) {
                 Text(
                     text = state.errorMessage!!,
                     style = NeoType.Section,
                     color = NeoColors.Red
                 )
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(18.dp))
                 NeoButton(
-                    text = "[ TENTAR DE NOVO ]",
+                    text = "Tentar novamente",
                     onClick = { viewModel.loadCatalog() },
-                    variant = NeoButtonVariant.Secondary
+                    variant = NeoButtonVariant.Primary
                 )
             }
         }
@@ -193,11 +211,11 @@ fun HomeScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .graphicsLayer {
-                            alpha = if (isBannerFocused) 1f else 0.22f
+                            alpha = if (isBannerFocused) 1f else 0.2f
                         }
                 )
 
-                // Gradiente Suave Dinâmico
+                // Scrim vertical cinematográfico
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -205,15 +223,15 @@ fun HomeScreen(
                             Brush.verticalGradient(
                                 colorStops = if (isBannerFocused) {
                                     arrayOf(
-                                        0.0f to NeoColors.Bg.copy(alpha = 0.82f),
-                                        0.18f to NeoColors.Bg.copy(alpha = 0.42f),
-                                        0.38f to Color.Transparent,
-                                        0.65f to NeoColors.Bg.copy(alpha = 0.65f),
+                                        0.0f to NeoColors.Bg.copy(alpha = 0.78f),
+                                        0.20f to NeoColors.Bg.copy(alpha = 0.28f),
+                                        0.45f to Color.Transparent,
+                                        0.72f to NeoColors.Bg.copy(alpha = 0.68f),
                                         1.0f to NeoColors.Bg
                                     )
                                 } else {
                                     arrayOf(
-                                        0.0f to NeoColors.Bg.copy(alpha = 0.88f),
+                                        0.0f to NeoColors.Bg.copy(alpha = 0.90f),
                                         1.0f to NeoColors.Bg
                                     )
                                 }
@@ -221,12 +239,30 @@ fun HomeScreen(
                         )
                 )
 
-                // BARRA SUPERIOR DE NAVEGAÇÃO TRANSLÚCIDA
+                // Scrim horizontal sutil à esquerda para legibilidade máxima do texto hero
+                if (isBannerFocused) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.horizontalGradient(
+                                    colorStops = arrayOf(
+                                        0.0f to NeoColors.Bg.copy(alpha = 0.86f),
+                                        0.42f to NeoColors.Bg.copy(alpha = 0.45f),
+                                        0.75f to Color.Transparent,
+                                        1.0f to Color.Transparent
+                                    )
+                                )
+                            )
+                    )
+                }
+
+                // BARRA SUPERIOR DE NAVEGAÇÃO
                 Row(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .fillMaxWidth()
-                        .padding(horizontal = NeoDimens.SafeH, vertical = 12.dp)
+                        .padding(horizontal = NeoDimens.SafeH, vertical = 14.dp)
                         .onFocusChanged {
                             if (it.hasFocus) {
                                 isBannerFocused = true
@@ -240,23 +276,19 @@ fun HomeScreen(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(16.dp)
+                        horizontalArrangement = Arrangement.spacedBy(18.dp)
                     ) {
-                        Text(
-                            text = "CINETV //",
-                            style = NeoType.Hero,
-                            color = NeoColors.Yellow
-                        )
+                        CineTvBrandMark()
 
-                        // Quando recolhido, exibe o título em destaque sutilmente de lado
+                        // Quando recolhido, exibe o título em destaque sutilmente ao lado
                         if (!isBannerFocused) {
                             Text(
-                                text = "EM FOCO // ${currentFeatured.displayTitle.uppercase()}",
+                                text = "Em destaque · ${currentFeatured.displayTitle}",
                                 style = NeoType.Badge,
                                 color = NeoColors.TextSecondary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.widthIn(max = 320.dp)
+                                modifier = Modifier.widthIn(max = 360.dp)
                             )
                         }
                     }
@@ -266,19 +298,19 @@ fun HomeScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         NeoPillButton(
-                            text = "INÍCIO",
+                            text = "Início",
                             isSelected = (activeFilter == "INICIO"),
                             onClick = { activeFilter = "INICIO" },
                             modifier = Modifier.focusProperties { down = playButtonFocusRequester }
                         )
                         NeoPillButton(
-                            text = "FILMES",
+                            text = "Filmes",
                             isSelected = (activeFilter == "FILMES"),
                             onClick = { activeFilter = "FILMES" },
                             modifier = Modifier.focusProperties { down = playButtonFocusRequester }
                         )
                         NeoPillButton(
-                            text = "SÉRIES",
+                            text = "Séries",
                             isSelected = (activeFilter == "SERIES"),
                             onClick = { activeFilter = "SERIES" },
                             modifier = Modifier.focusProperties { down = playButtonFocusRequester }
@@ -287,7 +319,7 @@ fun HomeScreen(
                             icon = Icons.Filled.Search,
                             contentDescription = "Buscar",
                             onClick = onSearchClicked,
-                            buttonSize = 42.dp,
+                            buttonSize = 40.dp,
                             modifier = Modifier.focusProperties { down = playButtonFocusRequester }
                         )
                     }
@@ -298,8 +330,8 @@ fun HomeScreen(
                 Column(
                     modifier = Modifier
                         .align(Alignment.BottomStart)
-                        .padding(horizontal = NeoDimens.SafeH, vertical = if (isBannerFocused) 16.dp else 4.dp)
-                        .widthIn(max = 680.dp)
+                        .padding(horizontal = NeoDimens.SafeH, vertical = if (isBannerFocused) 18.dp else 4.dp)
+                        .widthIn(max = 660.dp)
                         .graphicsLayer {
                             alpha = if (isBannerFocused) 1f else 0.001f
                         }
@@ -309,12 +341,16 @@ fun HomeScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            NeoBadge(text = currentFeatured.year)
-                            NeoBadge(text = if (currentFeatured.isTv) "SÉRIE" else "FILME")
-                            NeoRatingBar(voteAverage = currentFeatured.voteAverage)
+                            if (currentFeatured.year.isNotBlank()) {
+                                NeoBadge(text = currentFeatured.year)
+                            }
+                            NeoBadge(text = if (currentFeatured.isTv) "Série" else "Filme")
+                            if (currentFeatured.voteAverage > 0) {
+                                NeoRatingBar(voteAverage = currentFeatured.voteAverage)
+                            }
                         }
 
-                        Spacer(modifier = Modifier.height(8.dp))
+                        Spacer(modifier = Modifier.height(10.dp))
 
                         Text(
                             text = currentFeatured.displayTitle,
@@ -334,7 +370,7 @@ fun HomeScreen(
                             overflow = TextOverflow.Ellipsis
                         )
 
-                        Spacer(modifier = Modifier.height(16.dp))
+                        Spacer(modifier = Modifier.height(18.dp))
                     }
 
                     // Ações Diretas: Assistir Agora e Detalhes
@@ -350,7 +386,7 @@ fun HomeScreen(
                         }
                     ) {
                         NeoButton(
-                            text = if (currentFeatured.isTv) "[ ASSISTIR SÉRIE ]" else "[ ASSISTIR AGORA ]",
+                            text = if (currentFeatured.isTv) "Assistir série" else "Assistir agora",
                             onClick = {
                                 val lastWatched = if (currentFeatured.isTv) PlaybackHistoryManager.getLastWatchedEpisode(context, currentFeatured.id) else Pair(0, 0)
                                 onPlayVideo(currentFeatured, lastWatched.first, lastWatched.second)
@@ -359,7 +395,7 @@ fun HomeScreen(
                             modifier = Modifier.focusRequester(playButtonFocusRequester)
                         )
                         NeoButton(
-                            text = "[ DETALHES ]",
+                            text = "Detalhes",
                             onClick = { onItemSelected(currentFeatured) },
                             variant = NeoButtonVariant.Secondary
                         )
@@ -371,32 +407,28 @@ fun HomeScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = NeoDimens.SafeH, vertical = 12.dp),
+                    .padding(horizontal = NeoDimens.SafeH, vertical = 14.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "CINETV //",
-                    style = NeoType.Hero,
-                    color = NeoColors.Yellow
-                )
+                CineTvBrandMark()
 
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     NeoPillButton(
-                        text = "INÍCIO",
+                        text = "Início",
                         isSelected = (activeFilter == "INICIO"),
                         onClick = { activeFilter = "INICIO" }
                     )
                     NeoPillButton(
-                        text = "FILMES",
+                        text = "Filmes",
                         isSelected = (activeFilter == "FILMES"),
                         onClick = { activeFilter = "FILMES" }
                     )
                     NeoPillButton(
-                        text = "SÉRIES",
+                        text = "Séries",
                         isSelected = (activeFilter == "SERIES"),
                         onClick = { activeFilter = "SERIES" }
                     )
@@ -404,7 +436,7 @@ fun HomeScreen(
                         icon = Icons.Filled.Search,
                         contentDescription = "Buscar",
                         onClick = onSearchClicked,
-                        buttonSize = 42.dp
+                        buttonSize = 40.dp
                     )
                 }
             }
@@ -419,14 +451,14 @@ fun HomeScreen(
                 .fillMaxWidth()
                 .weight(1f)
         ) {
-            // FILEIRA: CONTINUAR ASSISTINDO (FILMES E SÉRIES EM ANDAMENTO)
+            // FILEIRA: CONTINUAR ASSISTINDO
             if (hasContinueWatching) {
                 item(key = "row_continue_watching") {
                     Column(modifier = Modifier.padding(bottom = 14.dp)) {
                         Text(
-                            text = "CONTINUAR ASSISTINDO // EM ANDAMENTO",
+                            text = "Continuar assistindo",
                             style = NeoType.Section,
-                            color = NeoColors.Yellow,
+                            color = NeoColors.TextPrimary,
                             modifier = Modifier.padding(horizontal = NeoDimens.SafeH, vertical = 6.dp)
                         )
                         LazyRow(
@@ -463,7 +495,7 @@ fun HomeScreen(
             if (activeFilter == "INICIO" || activeFilter == "FILMES") {
                 item(key = "row_trending") {
                     CatalogRow(
-                        title = "EM ALTA // SEMANA",
+                        title = "Em alta na semana",
                         items = if (activeFilter == "FILMES") state.trending.filter { !it.isTv } else state.trending,
                         state = viewModel.trendingRowState,
                         upFocusRequester = if (isFirstCatalogRow) playButtonFocusRequester else null,
@@ -483,7 +515,7 @@ fun HomeScreen(
 
                 item(key = "row_popular_movies") {
                     CatalogRow(
-                        title = "FILMES POPULARES",
+                        title = "Filmes populares",
                         items = state.popularMovies,
                         state = viewModel.popularMoviesRowState,
                         coroutineScope = coroutineScope,
@@ -502,7 +534,7 @@ fun HomeScreen(
             if (activeFilter == "INICIO" || activeFilter == "SERIES") {
                 item(key = "row_popular_series") {
                     CatalogRow(
-                        title = "SÉRIES POPULARES",
+                        title = "Séries populares",
                         items = state.popularSeries,
                         state = viewModel.popularSeriesRowState,
                         upFocusRequester = if (isFirstCatalogRow && activeFilter == "SERIES") playButtonFocusRequester else null,
@@ -524,7 +556,7 @@ fun HomeScreen(
             if (activeFilter == "INICIO" || activeFilter == "FILMES") {
                 item(key = "row_now_playing") {
                     CatalogRow(
-                        title = "EM CARTAZ // CINEMA",
+                        title = "Em cartaz",
                         items = state.nowPlaying,
                         state = viewModel.nowPlayingRowState,
                         coroutineScope = coroutineScope,
@@ -545,6 +577,30 @@ fun HomeScreen(
                 Spacer(modifier = Modifier.height(60.dp))
             }
         }
+    }
+}
+
+@Composable
+private fun CineTvBrandMark(modifier: Modifier = Modifier) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = modifier
+    ) {
+        Box(
+            modifier = Modifier
+                .size(10.dp)
+                .clip(CircleShape)
+                .background(NeoColors.Accent)
+        )
+        Text(
+            text = "CineTV",
+            style = NeoType.Section.copy(
+                fontSize = 26.sp,
+                fontWeight = FontWeight.ExtraBold
+            ),
+            color = NeoColors.TextPrimary
+        )
     }
 }
 
