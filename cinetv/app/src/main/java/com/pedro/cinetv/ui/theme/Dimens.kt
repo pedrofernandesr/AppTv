@@ -25,8 +25,8 @@ object NeoDimens {
 }
 
 object NeoMotion {
-    const val FocusMs = 180
-    const val PressMs = 90
-    const val PosterScale = 1.06f
-    const val ButtonScale = 1.04f
+    const val FocusMs = 120
+    const val PressMs = 80
+    const val PosterScale = 1.04f
+    const val ButtonScale = 1.02f
 }

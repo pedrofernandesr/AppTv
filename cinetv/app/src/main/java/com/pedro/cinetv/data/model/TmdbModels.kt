@@ -1,7 +1,9 @@
 package com.pedro.cinetv.data.model
 
+import androidx.compose.runtime.Immutable
 import com.google.gson.annotations.SerializedName
 
+@Immutable
 data class TmdbItem(
     val id: Int,
     val title: String? = null,
@@ -86,6 +88,7 @@ data class TmdbConfigurationResponse(
     val images: ImageConfiguration = ImageConfiguration()
 )
 
+@Immutable
 data class TvSeasonInfo(
     val id: Int = 0,
     @SerializedName("season_number") val seasonNumber: Int = 1,
@@ -94,6 +97,7 @@ data class TvSeasonInfo(
     @SerializedName("poster_path") val posterPath: String? = null
 )
 
+@Immutable
 data class TvDetailsResponse(
     val id: Int,
     val name: String = "",
@@ -102,6 +106,7 @@ data class TvDetailsResponse(
     val seasons: List<TvSeasonInfo> = emptyList()
 )
 
+@Immutable
 data class TvEpisode(
     val id: Int,
     @SerializedName("episode_number") val episodeNumber: Int = 1,

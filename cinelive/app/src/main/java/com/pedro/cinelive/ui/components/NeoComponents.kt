@@ -691,93 +691,86 @@ fun NeoCatalogCard(
             modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            // Área superior: Logo e Pills de status sem colisão
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(82.dp)
-                    .clip(logoShape)
-                    .background(StudioLogoBg, logoShape)
-                    .border(1.dp, StudioLogoBorder, logoShape),
-                contentAlignment = Alignment.Center
+            // Linha superior de badges fora do logo (zero sobreposição em logos largos)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
                     modifier = Modifier
-                        .fillMaxSize()
-                        .padding(start = 8.dp, end = 8.dp, top = 26.dp, bottom = 6.dp),
-                    contentAlignment = Alignment.Center
+                        .weight(1f, fill = false)
+                        .clip(pillShape)
+                        .background(NeoColors.SurfaceElevated, pillShape)
+                        .padding(horizontal = 8.dp, vertical = 2.dp)
                 ) {
-                    if (!channel.logoUrl.isNullOrEmpty()) {
-                        val context = LocalContext.current
-                        val logoRequest = remember(channel.logoUrl) {
-                            ImageRequest.Builder(context)
-                                .data(channel.logoUrl)
-                                .size(220, 120)
-                                .build()
-                        }
-                        AsyncImage(
-                            model = logoRequest,
-                            contentDescription = null,
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    } else {
-                        Text(
-                            text = channel.name.take(4).uppercase(),
-                            style = NeoType.Section.copy(fontSize = 18.sp),
-                            color = Color(0xFF0F172A)
-                        )
-                    }
+                    Text(
+                        text = channel.category?.takeIf { it.isNotBlank() }
+                            ?: stringResource(R.string.fallback_category_channel),
+                        style = NeoType.Badge.copy(color = NeoColors.Accent, fontSize = 14.sp),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
 
-                // Linha de badges no topo com espaço garantido e truncamento seguro (sem colisão)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .align(Alignment.TopStart)
-                        .padding(6.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                if (isCurrent) {
+                    Spacer(modifier = Modifier.width(6.dp))
                     Box(
                         modifier = Modifier
-                            .weight(1f, fill = false)
                             .clip(pillShape)
-                            .background(NeoColors.Bg.copy(alpha = 0.88f), pillShape)
+                            .background(NeoColors.RedBadge, pillShape)
                             .padding(horizontal = 8.dp, vertical = 2.dp)
                     ) {
                         Text(
-                            text = channel.category?.takeIf { it.isNotBlank() }
-                                ?: stringResource(R.string.fallback_category_channel),
-                            style = NeoType.Badge.copy(color = NeoColors.Accent, fontSize = 14.sp),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            text = stringResource(R.string.badge_on_air),
+                            style = NeoType.Badge.copy(
+                                color = Color.White,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            maxLines = 1
                         )
-                    }
-
-                    if (isCurrent) {
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Box(
-                            modifier = Modifier
-                                .clip(pillShape)
-                                .background(NeoColors.RedBadge, pillShape)
-                                .padding(horizontal = 8.dp, vertical = 2.dp)
-                        ) {
-                            Text(
-                                text = stringResource(R.string.badge_on_air),
-                                style = NeoType.Badge.copy(
-                                    color = Color.White,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Bold
-                                ),
-                                maxLines = 1
-                            )
-                        }
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(6.dp))
+
+            // Área limpa do logo (100% desobstruída)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(60.dp)
+                    .clip(logoShape)
+                    .background(StudioLogoBg, logoShape)
+                    .border(1.dp, StudioLogoBorder, logoShape)
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                if (!channel.logoUrl.isNullOrEmpty()) {
+                    val context = LocalContext.current
+                    val logoRequest = remember(channel.logoUrl) {
+                        ImageRequest.Builder(context)
+                            .data(channel.logoUrl)
+                            .size(220, 120)
+                            .build()
+                    }
+                    AsyncImage(
+                        model = logoRequest,
+                        contentDescription = null,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    Text(
+                        text = channel.name.take(4).uppercase(),
+                        style = NeoType.Section.copy(fontSize = 18.sp),
+                        color = Color(0xFF0F172A)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
 
             // Nome do Canal
             Text(
@@ -1114,7 +1107,7 @@ fun NeoCatalogGridOverlay(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(NeoColors.Bg.copy(alpha = 0.96f))
+            .background(NeoColors.Bg)
             .padding(horizontal = NeoDimens.SafeH, vertical = NeoDimens.SafeV)
     ) {
         // Cabeçalho da Grade em linha única

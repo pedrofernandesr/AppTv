@@ -1,11 +1,13 @@
 package com.pedro.cinelive.data.epg
 
+import androidx.compose.runtime.Immutable
 import com.pedro.cinelive.data.model.ChannelItem
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
+@Immutable
 data class ActiveEpgInfo(
     val title: String,
     val formattedTime: String,
@@ -14,6 +16,16 @@ data class ActiveEpgInfo(
 )
 
 object DynamicEpgProvider {
+
+    private val PT_BR = Locale("pt", "BR")
+
+    private val TIME_FORMAT = ThreadLocal.withInitial {
+        SimpleDateFormat("HH:mm", PT_BR)
+    }
+
+    private val DAY_FORMAT = ThreadLocal.withInitial {
+        SimpleDateFormat("EEEE, d 'de' MMMM", PT_BR)
+    }
 
     data class ProgramSlot(
         val startMinutes: Int,
@@ -223,7 +235,7 @@ object DynamicEpgProvider {
             (current.startTime == null || current.startTime <= nowSeconds)
         ) {
             val startTime = current.startTime ?: (nowSeconds - 1800)
-            val timeFormat = SimpleDateFormat("HH:mm", Locale("pt", "BR"))
+            val timeFormat = TIME_FORMAT.get()!!.apply { timeZone = now.timeZone }
             val startStr = timeFormat.format(Date(startTime * 1000))
             val endStr = timeFormat.format(Date(current.endTime * 1000))
 
@@ -254,7 +266,7 @@ object DynamicEpgProvider {
         val grid = findGridForChannel(channelIdLower)
 
         val currentMinutes = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE)
-        val dayFormat = SimpleDateFormat("EEEE, d 'de' MMMM", Locale("pt", "BR"))
+        val dayFormat = DAY_FORMAT.get()!!.apply { timeZone = now.timeZone }
         val todayStr = dayFormat.format(now.time).replaceFirstChar { it.uppercase() }
 
         if (grid != null && grid.isNotEmpty()) {
@@ -273,7 +285,7 @@ object DynamicEpgProvider {
         }
 
         // 3. Fallback dinâmico com relógio local exato (nunca mostra horários ou dias falsos do passado)
-        val timeFormat = SimpleDateFormat("HH:mm", Locale("pt", "BR"))
+        val timeFormat = TIME_FORMAT.get()!!.apply { timeZone = now.timeZone }
         val timeStr = timeFormat.format(now.time)
         val cat = channel.category?.uppercase() ?: "GERAL"
 

@@ -1,5 +1,6 @@
 package com.pedro.cinelive.data.model
 
+import androidx.compose.runtime.Immutable
 import com.google.gson.annotations.SerializedName
 
 data class CategoriesResponse(
@@ -8,6 +9,7 @@ data class CategoriesResponse(
     @SerializedName("total") val total: Int = 0
 )
 
+@Immutable
 data class CategoryItem(
     @SerializedName("id") val id: Int,
     @SerializedName("name") val name: String
@@ -19,6 +21,7 @@ data class ChannelsResponse(
     @SerializedName("total") val total: Int = 0
 )
 
+@Immutable
 data class ChannelItem(
     @SerializedName("id") val id: String,
     @SerializedName("name") val name: String,
@@ -29,17 +32,20 @@ data class ChannelItem(
     @SerializedName("epg") val epg: ChannelEpg? = null
 )
 
+@Immutable
 data class ChannelEmbed(
     @SerializedName("provider") val provider: String? = null,
     @SerializedName("quality") val quality: String? = null,
     @SerializedName("embed_url") val embedUrl: String? = null
 )
 
+@Immutable
 data class ChannelEpg(
     @SerializedName("current") val current: EpgProgram? = null,
     @SerializedName("next") val next: EpgProgram? = null
 )
 
+@Immutable
 data class EpgProgram(
     @SerializedName("title") val title: String? = null,
     @SerializedName("description") val description: String? = null,
@@ -84,16 +90,19 @@ data class ReiDosEmbedsProgramItem(
     @SerializedName("end_timestamp") val endTimestamp: Long? = null
 )
 
+@Immutable
 data class SportsTeam(
     @SerializedName("name") val name: String? = null,
     @SerializedName("logo") val logo: String? = null
 )
 
+@Immutable
 data class SportsTeams(
     @SerializedName("home") val home: SportsTeam? = null,
     @SerializedName("away") val away: SportsTeam? = null
 )
 
+@Immutable
 data class SportsEvent(
     @SerializedName("id") val id: String? = null,
     @SerializedName("title") val title: String? = null,
