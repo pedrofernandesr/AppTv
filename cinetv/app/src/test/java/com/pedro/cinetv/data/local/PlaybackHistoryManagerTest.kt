@@ -159,6 +159,38 @@ class PlaybackHistoryManagerTest {
     }
 
     @Test
+    fun clearEpisodePositionResetsOnlyTargetEpisodeAndPreservesOtherEpisodes() {
+        val series = TmdbItem(id = 606, name = "Série Multi", mediaType = "tv")
+
+        PlaybackHistoryManager.savePlaybackPosition(
+            context = context,
+            itemId = series.id,
+            positionMs = 400_000L,
+            durationMs = 2_400_000L,
+            item = series,
+            season = 1,
+            episode = 1
+        )
+        PlaybackHistoryManager.savePlaybackPosition(
+            context = context,
+            itemId = series.id,
+            positionMs = 700_000L,
+            durationMs = 2_400_000L,
+            item = series,
+            season = 1,
+            episode = 2
+        )
+
+        PlaybackHistoryManager.clearEpisodePosition(context, series.id, season = 1, episode = 2)
+
+        assertEquals(0L, PlaybackHistoryManager.getPlaybackPosition(context, series.id, 1, 2))
+        assertEquals(0L, PlaybackHistoryManager.getPlaybackDuration(context, series.id, 1, 2))
+        assertEquals(400_000L, PlaybackHistoryManager.getPlaybackPosition(context, series.id, 1, 1))
+        assertEquals(2_400_000L, PlaybackHistoryManager.getPlaybackDuration(context, series.id, 1, 1))
+        assertEquals(Pair(1, 2), PlaybackHistoryManager.getLastWatchedEpisode(context, series.id))
+    }
+
+    @Test
     fun continueWatchingKeepsAtMost20MostRecentItems() {
         for (i in 1..25) {
             val movie = TmdbItem(id = 1000 + i, title = "Filme $i", mediaType = "movie")

@@ -4,4 +4,6 @@
     <color name="surface">#141820</color>
     <color name="accent">#38BDF8</color>
     <color name="focus">#F5F7FA</color>
+    <color name="red">#F05A5F</color>
+    <color name="red_badge">#C82832</color>
 </resources>

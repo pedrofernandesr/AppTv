@@ -192,13 +192,13 @@ class LiveViewModel(
         selectChannel(event.toChannelItem(), embedIndex = 0)
     }
 
-    fun selectChannel(channel: ChannelItem, embedIndex: Int = 0) {
+    fun selectChannel(channel: ChannelItem, embedIndex: Int = 0, forceReload: Boolean = false) {
         // Persiste imediatamente o último canal assistido (ignora eventos temporários de esporte)
         if (!channel.id.startsWith("sport_")) {
             ChannelPreferences.saveLastChannelId(channel.id)
         }
 
-        if (_currentChannel.value?.id == channel.id && _currentEmbedIndex.value == embedIndex && _currentStream.value != null) {
+        if (!forceReload && _currentChannel.value?.id == channel.id && _currentEmbedIndex.value == embedIndex && _currentStream.value != null) {
             _isDrawerOpen.value = false
             _isCatalogGridOpen.value = false
             showEpgBanner(5000L)
@@ -206,11 +206,14 @@ class LiveViewModel(
         }
         _currentChannel.value = channel
         _currentEmbedIndex.value = embedIndex
+        if (forceReload) {
+            _currentStream.value = null
+        }
         _errorMessage.value = null
         _isDrawerOpen.value = false
         _isCatalogGridOpen.value = false
         _isLoading.value = true
-        AppLog.d(TAG, "isLoading: true (sintonizando: ${channel.name}, embedIndex=$embedIndex)")
+        AppLog.d(TAG, "isLoading: true (sintonizando: ${channel.name}, embedIndex=$embedIndex, forceReload=$forceReload)")
         showEpgBanner(5000L)
 
         // Cancela resolução anterior e inicia a nova com tratamento seguro de concorrência
@@ -236,15 +239,34 @@ class LiveViewModel(
         }
     }
 
+    fun retryCurrentChannel() {
+        val channel = _currentChannel.value
+        if (channel == null) {
+            loadInitialData()
+            return
+        }
+        AppLog.d(TAG, "Tentando sintonizar novamente ${channel.name} (embedIndex=${_currentEmbedIndex.value})")
+        selectChannel(channel, embedIndex = _currentEmbedIndex.value, forceReload = true)
+    }
+
     fun tryNextEmbed(): Boolean {
         val channel = _currentChannel.value ?: return false
         val nextIndex = _currentEmbedIndex.value + 1
         if (nextIndex < channel.embeds.size) {
             AppLog.d(TAG, "Tentando servidor alternativo ${nextIndex + 1}/${channel.embeds.size} para ${channel.name}")
-            selectChannel(channel, embedIndex = nextIndex)
+            selectChannel(channel, embedIndex = nextIndex, forceReload = true)
             return true
         }
         return false
+    }
+
+    fun switchToNextEmbed(): Boolean {
+        val channel = _currentChannel.value ?: return false
+        if (channel.embeds.size <= 1) return false
+        val nextIndex = (_currentEmbedIndex.value + 1) % channel.embeds.size
+        AppLog.d(TAG, "Alternando manualmente para servidor ${nextIndex + 1}/${channel.embeds.size} em ${channel.name}")
+        selectChannel(channel, embedIndex = nextIndex, forceReload = true)
+        return true
     }
 
     fun nextChannel() {

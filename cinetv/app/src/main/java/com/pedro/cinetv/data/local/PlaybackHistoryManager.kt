@@ -188,6 +188,36 @@ object PlaybackHistoryManager {
         return Pair(s, e)
     }
 
+    fun clearEpisodePosition(context: Context, itemId: Int, season: Int, episode: Int) {
+        if (itemId <= 0) return
+        if (season <= 0 || episode <= 0) {
+            clearPlaybackPosition(context, itemId)
+            return
+        }
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val editor = prefs.edit()
+            .remove("${KEY_POS_PREFIX}${itemId}_s${season}_e${episode}")
+            .remove("${KEY_DUR_PREFIX}${itemId}_s${season}_e${episode}")
+
+        val lastSeason = prefs.getInt("${itemId}_last_season", 1)
+        val lastEpisode = prefs.getInt("${itemId}_last_episode", 1)
+        if (lastSeason == season && lastEpisode == episode) {
+            editor
+                .remove("$KEY_POS_PREFIX$itemId")
+                .remove("$KEY_DUR_PREFIX$itemId")
+                .remove("$KEY_TIME_PREFIX$itemId")
+        }
+
+        try {
+            val history = getContinueWatchingList(context).toMutableList()
+            if (history.removeAll { it.id == itemId && it.season == season && it.episode == episode }) {
+                editor.putString(KEY_HISTORY_ITEMS, gson.toJson(history))
+            }
+        } catch (_: Exception) {}
+
+        editor.apply()
+    }
+
     fun clearPlaybackPosition(context: Context, itemId: Int) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val editor = prefs.edit()

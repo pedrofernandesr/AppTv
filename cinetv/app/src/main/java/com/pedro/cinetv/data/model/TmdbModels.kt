@@ -18,10 +18,10 @@ data class TmdbItem(
         get() = mediaType == "tv" || !firstAirDate.isNullOrBlank() || (!name.isNullOrBlank() && title.isNullOrBlank())
 
     val displayTitle: String
-        get() = (if (isTv) name ?: title else title ?: name) ?: "SEM TÍTULO"
+        get() = (if (isTv) name ?: title else title ?: name) ?: "Sem título"
 
     val year: String
-        get() = (releaseDate ?: firstAirDate)?.take(4) ?: "----"
+        get() = (releaseDate ?: firstAirDate)?.take(4).orEmpty()
 
     val fullPosterUrl: String
         get() = if (posterPath != null) "https://image.tmdb.org/t/p/w342$posterPath" else ""

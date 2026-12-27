@@ -4,62 +4,81 @@
     android:height="180dp"
     android:viewportWidth="320"
     android:viewportHeight="180">
+
     <!-- Deep Matte Obsidian backdrop -->
     <path
         android:fillColor="#0B0D11"
         android:pathData="M0,0h320v180h-320z" />
 
-    <!-- Elevated Slate Studio rounded card -->
+    <!-- Elevated Slate Studio surface frame -->
     <path
         android:fillColor="#141820"
         android:strokeColor="#252C3A"
-        android:strokeWidth="2"
-        android:pathData="M28,16h264a16,16 0 0,1 16,16v116a16,16 0 0,1 -16,16h-264a16,16 0 0,1 -16,-16v-116a16,16 0 0,1 16,-16z" />
+        android:strokeWidth="1.5"
+        android:pathData="M24,18h272a14,14 0 0,1 14,14v116a14,14 0 0,1 -14,14h-272a14,14 0 0,1 -14,-14v-116a14,14 0 0,1 14,-14z" />
 
-    <!-- Left Emblem Tile -->
+    <!-- Left Broadcast Emblem Tile (inside 24dp safe margin) -->
     <path
         android:fillColor="#1E2430"
         android:strokeColor="#252C3A"
         android:strokeWidth="1.5"
-        android:pathData="M48,46h76a14,14 0 0,1 14,14v60a14,14 0 0,1 -14,14h-76a14,14 0 0,1 -14,-14v-60a14,14 0 0,1 14,-14z" />
+        android:pathData="M40,56h44a12,12 0 0,1 12,12v44a12,12 0 0,1 -12,12h-44a12,12 0 0,1 -12,-12v-44a12,12 0 0,1 12,-12z" />
 
-    <!-- Broadcast waves inside tile -->
+    <!-- Broadcast waves (Sky Blue) inside tile -->
     <path
         android:strokeColor="#38BDF8"
-        android:strokeWidth="4"
+        android:strokeWidth="3.5"
         android:strokeLineCap="round"
-        android:pathData="M104,74a22,22 0 0,1 0,32" />
+        android:pathData="M71,77a16,16 0 0,1 0,26" />
     <path
         android:strokeColor="#38BDF8"
         android:strokeAlpha="0.55"
-        android:strokeWidth="3.5"
+        android:strokeWidth="3"
         android:strokeLineCap="round"
-        android:pathData="M114,66a32,32 0 0,1 0,48" />
+        android:pathData="M79,70a24,24 0 0,1 0,40" />
 
     <!-- Pearl White Play Emblem -->
     <path
         android:fillColor="#F5F7FA"
-        android:pathData="M62,69L94,90L62,111z" />
+        android:pathData="M41,74L65,90L41,106z" />
 
-    <!-- Crimson LIVE pill indicator -->
+    <!-- Crimson AO VIVO pill (WCAG AA #C82832 + #FFFFFF) -->
     <path
-        android:fillColor="#E5484D"
-        android:pathData="M170,56h54a10,10 0 0,1 0,20h-54a10,10 0 0,1 0,-20z" />
+        android:fillColor="#C82832"
+        android:pathData="M123,50h60a11,11 0 0,1 0,22h-60a11,11 0 0,1 0,-22z" />
+    <!-- Live pulse dot inside pill -->
     <path
-        android:fillColor="#F5F7FA"
-        android:pathData="M174,66m-4,0a4,4 0 1,1 8,0a4,4 0 1,1 -8,0" />
+        android:fillColor="#FFFFFF"
+        android:pathData="M124,61m-3.2,0a3.2,3.2 0 1,1 6.4,0a3.2,3.2 0 1,1 -6.4,0" />
+    <!-- Vector letters: AO VIVO -->
     <path
-        android:fillColor="#F5F7FA"
-        android:pathData="M186,63.5h32a2.5,2.5 0 0,1 0,5h-32a2.5,2.5 0 0,1 0,-5z" />
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="1.7"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M133,65L136.2,57L139.4,65 M134.2,62.6L138.2,62.6 M145,57h2a2,2 0 0,1 2,2v4a2,2 0 0,1 -2,2h-2a2,2 0 0,1 -2,-2v-4a2,2 0 0,1 2,-2z M154,57L157,65L160,57 M163.5,57L163.5,65 M167,57L170,65L173,57 M178,57h2a2,2 0 0,1 2,2v4a2,2 0 0,1 -2,2h-2a2,2 0 0,1 -2,-2v-4a2,2 0 0,1 2,-2z" />
 
-    <!-- Clean geometric studio signal bars (right side) -->
+    <!-- Wordmark: CINE (Pearl White #F5F7FA) -->
     <path
-        android:fillColor="#F5F7FA"
-        android:pathData="M164,92h116a5,5 0 0,1 0,10h-116a5,5 0 0,1 0,-10z" />
+        android:strokeColor="#F5F7FA"
+        android:strokeWidth="4.4"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M130,90A9,9 0 0,0 122,86C116,86 114,91 114,100C114,109 116,114 122,114A9,9 0 0,0 130,110 M139,86L139,114 M148,114L148,86L166,114L166,86 M191,86L175,86L175,114L191,114 M175,100L188,100" />
+
+    <!-- Wordmark: LIVE (Sky Blue #38BDF8) -->
+    <path
+        android:strokeColor="#38BDF8"
+        android:strokeWidth="4.4"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M202,86L202,114L217,114 M225,86L225,114 M234,86L244,114L254,86 M279,86L263,86L263,114L279,114 M263,100L276,100" />
+
+    <!-- Subtle Studio Accent Line beneath wordmark -->
     <path
         android:fillColor="#38BDF8"
-        android:pathData="M164,114h78a4,4 0 0,1 0,8h-78a4,4 0 0,1 0,-8z" />
+        android:pathData="M114,124h52a1.5,1.5 0 0,1 0,3h-52a1.5,1.5 0 0,1 0,-3z" />
     <path
         android:fillColor="#252C3A"
-        android:pathData="M250,114h30a4,4 0 0,1 0,8h-30a4,4 0 0,1 0,-8z" />
+        android:pathData="M172,124h109a1.5,1.5 0 0,1 0,3h-109a1.5,1.5 0 0,1 0,-3z" />
 </vector>

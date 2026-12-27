@@ -135,14 +135,14 @@ data class SportsEvent(
         return ChannelItem(
             id = "sport_$eventId",
             name = displayTitle,
-            description = description ?: "$badgePrefix // $comp",
+            description = description ?: "$badgePrefix · $comp",
             logoUrl = poster ?: teams?.home?.logo,
             category = comp,
             embeds = embeds,
             epg = ChannelEpg(
                 current = EpgProgram(
-                    title = "$badgePrefix // $comp",
-                    formattedTime = if (isLive) "Transmissão Ao Vivo" else "Início às ${formattedStartHour()}"
+                    title = "$badgePrefix · $comp",
+                    formattedTime = if (isLive) "Transmissão ao vivo" else "Início às ${formattedStartHour()}"
                 )
             )
         )

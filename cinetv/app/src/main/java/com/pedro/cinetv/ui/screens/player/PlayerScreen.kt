@@ -2,7 +2,6 @@ package com.pedro.cinetv.ui.screens.player
 
 import android.annotation.SuppressLint
 import android.app.Activity
-import com.pedro.cinetv.util.AppLog
 import android.view.KeyEvent
 import android.view.ViewGroup
 import android.view.WindowManager
@@ -17,6 +16,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
@@ -37,9 +38,17 @@ import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.media3.common.C
@@ -54,6 +63,7 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
+import com.pedro.cinetv.R
 import com.pedro.cinetv.data.api.MegaEmbedRepository
 import com.pedro.cinetv.data.local.PlaybackHistoryManager
 import com.pedro.cinetv.data.model.StreamSource
@@ -63,9 +73,11 @@ import com.pedro.cinetv.ui.components.NeoButtonVariant
 import com.pedro.cinetv.ui.components.NeoIconButton
 import com.pedro.cinetv.ui.components.NeoPillButton
 import com.pedro.cinetv.ui.components.NeoSeekbar
+import com.pedro.cinetv.ui.theme.LocalReducedMotion
 import com.pedro.cinetv.ui.theme.NeoColors
 import com.pedro.cinetv.ui.theme.NeoDimens
 import com.pedro.cinetv.ui.theme.NeoType
+import com.pedro.cinetv.util.AppLog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -73,6 +85,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayInputStream
+import java.util.Locale
 
 @SuppressLint("SetJavaScriptEnabled")
 @OptIn(UnstableApi::class)
@@ -83,10 +96,13 @@ fun PlayerScreen(
     season: Int = 1,
     episode: Int = 1,
     episodeTitle: String? = null,
+    startFromBeginning: Boolean = false,
+    totalEpisodesInSeason: Int? = null,
     onPlayNextEpisode: ((Int, Int) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val reducedMotion = LocalReducedMotion.current
     val repository = remember { MegaEmbedRepository() }
     val gson = remember { Gson() }
 
@@ -184,7 +200,7 @@ fun PlayerScreen(
                             fallbackTrigger++
                             return
                         }
-                        errorMessage = "Erro no stream: ${error.message ?: "Fonte inacessível"}"
+                        errorMessage = context.getString(R.string.player_error_playback)
                     }
                 })
             }
@@ -193,12 +209,18 @@ fun PlayerScreen(
     // Referência da WebView criada sob demanda (apenas se OkHttp falhar)
     var activeExtractorWebView by remember { mutableStateOf<WebView?>(null) }
 
-    // Mantém a tela da TV ligada enquanto estiver no player
+    // Mantém a tela da TV ligada e aplica modo imersivo fullscreen durante a reprodução
     DisposableEffect(context) {
         val window = (context as? Activity)?.window
         window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        val insetsController = window?.let { WindowCompat.getInsetsController(it, it.decorView) }
+        insetsController?.apply {
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            hide(WindowInsetsCompat.Type.systemBars())
+        }
         onDispose {
             window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            insetsController?.show(WindowInsetsCompat.Type.systemBars())
         }
     }
 
@@ -226,8 +248,8 @@ fun PlayerScreen(
         }
     }
 
-    // Carrega streams e restaura posição salva do filme ou episódio
-    LaunchedEffect(item.id, season, episode, fallbackTrigger) {
+    // Carrega fontes de vídeo e restaura posição salva do filme ou episódio
+    LaunchedEffect(item.id, season, episode, startFromBeginning, fallbackTrigger) {
         val isFallbackPass = fallbackTrigger > 0
         exoPlayer.stop()
         exoPlayer.clearMediaItems()
@@ -248,7 +270,7 @@ fun PlayerScreen(
         errorMessage = null
         val isTv = item.isTv || season > 0
 
-        if (!isFallbackPass) {
+        if (!isFallbackPass && !startFromBeginning) {
             val savedPos = withContext(Dispatchers.IO) {
                 PlaybackHistoryManager.getPlaybackPosition(
                     context,
@@ -259,7 +281,7 @@ fun PlayerScreen(
             }
             pendingSavedPosMs = savedPos
             if (savedPos > 3000L) {
-                resumeNotice = "Retomando de ${formatTime(savedPos)}"
+                resumeNotice = context.getString(R.string.player_resume_notice, formatTime(savedPos))
             }
         }
 
@@ -306,7 +328,7 @@ fun PlayerScreen(
         }
 
         isLoadingSources = false
-        errorMessage = "Nenhum stream disponível no momento para este título."
+        errorMessage = context.getString(R.string.player_error_no_sources)
     }
 
     // Atualiza posição em memória a cada 1s e persiste no Storage em IO a cada 10s
@@ -427,6 +449,10 @@ fun PlayerScreen(
         }
     }
 
+    val canShowNextEpisode = (item.isTv || season > 0) &&
+        onPlayNextEpisode != null &&
+        (totalEpisodesInSeason == null || episode < totalEpisodesInSeason)
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -443,8 +469,6 @@ fun PlayerScreen(
 
                     if (showControls) {
                         hudInteractionTick++
-                        // CONTROLES ABERTOS:
-                        // Permite livre navegação do foco (D-PAD) entre a Seekbar e os botões
                         when (keyCode) {
                             KeyEvent.KEYCODE_BACK -> {
                                 if (scrubPositionMs != null) {
@@ -476,17 +500,17 @@ fun PlayerScreen(
                                 exoPlayer.seekTo(newPos)
                                 true
                             }
-                            // Permite que o Compose TV mova o foco entre a Seekbar e os botões
                             else -> false
                         }
                     } else {
-                        // TELA CHEIA (CONTROLES OCULTOS):
+                        // TELA CHEIA (CONTROLES OCULTOS): aceita DPAD_CENTER e ENTER
                         when (keyCode) {
                             KeyEvent.KEYCODE_BACK -> {
                                 onBackClicked()
                                 true
                             }
                             KeyEvent.KEYCODE_DPAD_CENTER,
+                            KeyEvent.KEYCODE_ENTER,
                             KeyEvent.KEYCODE_DPAD_UP,
                             KeyEvent.KEYCODE_DPAD_DOWN -> {
                                 showControls = true
@@ -515,14 +539,14 @@ fun PlayerScreen(
                             KeyEvent.KEYCODE_MEDIA_REWIND -> {
                                 val newPos = computeSafeSeekPosition(exoPlayer.currentPosition, exoPlayer.duration, -10_000L)
                                 exoPlayer.seekTo(newPos)
-                                seekNotice = "-10s · ${formatTime(newPos)}"
+                                seekNotice = context.getString(R.string.player_rewind_notice, formatTime(newPos))
                                 true
                             }
                             KeyEvent.KEYCODE_DPAD_RIGHT,
                             KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
                                 val newPos = computeSafeSeekPosition(exoPlayer.currentPosition, exoPlayer.duration, 10_000L)
                                 exoPlayer.seekTo(newPos)
-                                seekNotice = "+10s · ${formatTime(newPos)}"
+                                seekNotice = context.getString(R.string.player_forward_notice, formatTime(newPos))
                                 true
                             }
                             else -> false
@@ -553,10 +577,11 @@ fun PlayerScreen(
             Box(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .padding(top = 28.dp)
+                    .padding(top = NeoDimens.SafeV)
                     .clip(pillShape)
                     .background(NeoColors.SurfaceElevated.copy(alpha = 0.94f), pillShape)
                     .border(1.dp, NeoColors.Accent, pillShape)
+                    .semantics { liveRegion = LiveRegionMode.Polite }
                     .padding(horizontal = 22.dp, vertical = 10.dp)
             ) {
                 Text(
@@ -573,10 +598,11 @@ fun PlayerScreen(
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(bottom = 40.dp)
+                    .padding(bottom = NeoDimens.SafeV + 12.dp)
                     .clip(pillShape)
                     .background(NeoColors.SurfaceElevated.copy(alpha = 0.94f), pillShape)
                     .border(1.dp, NeoColors.Accent, pillShape)
+                    .semantics { liveRegion = LiveRegionMode.Polite }
                     .padding(horizontal = 20.dp, vertical = 10.dp)
             ) {
                 Text(
@@ -615,7 +641,9 @@ fun PlayerScreen(
                     CircularProgressIndicator(color = NeoColors.Accent)
                     Spacer(modifier = Modifier.height(16.dp))
                     Text(
-                        text = if (isLoadingSources) "Obtendo fontes de vídeo..." else "Carregando...",
+                        text = stringResource(
+                            if (isLoadingSources) R.string.player_loading_sources else R.string.player_buffering
+                        ),
                         style = NeoType.Body,
                         color = NeoColors.TextSecondary
                     )
@@ -639,10 +667,11 @@ fun PlayerScreen(
                         .clip(errorShape)
                         .background(NeoColors.Surface, errorShape)
                         .border(NeoDimens.BorderRest, NeoColors.BorderRest, errorShape)
+                        .semantics { liveRegion = LiveRegionMode.Assertive }
                         .padding(horizontal = 36.dp, vertical = 32.dp)
                 ) {
                     Text(
-                        text = "Não foi possível reproduzir",
+                        text = stringResource(R.string.player_error_title),
                         style = NeoType.Section,
                         color = NeoColors.Red
                     )
@@ -657,7 +686,7 @@ fun PlayerScreen(
                         val hasAltSources = sources.size > 1
                         if (hasAltSources) {
                             NeoButton(
-                                text = "Tentar outra fonte",
+                                text = stringResource(R.string.player_try_another_source),
                                 onClick = {
                                     val nextIndex = (currentSourceIndex + 1) % sources.size
                                     currentSourceIndex = nextIndex
@@ -670,7 +699,7 @@ fun PlayerScreen(
                             )
                         }
                         NeoButton(
-                            text = "Voltar",
+                            text = stringResource(R.string.action_back),
                             onClick = onBackClicked,
                             variant = if (hasAltSources) NeoButtonVariant.Secondary else NeoButtonVariant.Primary,
                             modifier = if (!hasAltSources) Modifier.focusRequester(errorFocusRequester) else Modifier
@@ -683,14 +712,14 @@ fun PlayerScreen(
         // INTERFACE HUD COMPACTA E MINIMALISTA (oculta quando houver erro para não capturar o D-Pad)
         AnimatedVisibility(
             visible = showControls && !isLoadingSources && errorMessage == null,
-            enter = fadeIn(tween(150)),
-            exit = fadeOut(tween(150)),
+            enter = fadeIn(tween(if (reducedMotion) 0 else 150)),
+            exit = fadeOut(tween(if (reducedMotion) 0 else 150)),
             modifier = Modifier.fillMaxSize()
         ) {
             Box(
                 modifier = Modifier.fillMaxSize()
             ) {
-                // Dock inferior cinematográfico com gradiente suave na base
+                // Dock inferior cinematográfico com gradiente suave na base e margens SafeH/SafeV
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -704,20 +733,34 @@ fun PlayerScreen(
                                 )
                             )
                         )
-                        .padding(horizontal = 44.dp, vertical = 22.dp)
+                        .padding(horizontal = NeoDimens.SafeH, vertical = NeoDimens.SafeV)
                 ) {
                     Column(
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        // Linha 1: Título e Timestamps tabulares limpos
+                        // Linha 1: Título padronizado e Timestamps tabulares limpos
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             val headerTitle = if (item.isTv || season > 0) {
-                                val epSuffix = if (!episodeTitle.isNullOrBlank()) " · $episodeTitle" else ""
-                                "${item.displayTitle} · T${season}E${episode}$epSuffix"
+                                if (!episodeTitle.isNullOrBlank()) {
+                                    stringResource(
+                                        R.string.player_series_header_with_title,
+                                        item.displayTitle,
+                                        season,
+                                        episode,
+                                        episodeTitle
+                                    )
+                                } else {
+                                    stringResource(
+                                        R.string.player_series_header,
+                                        item.displayTitle,
+                                        season,
+                                        episode
+                                    )
+                                }
                             } else {
                                 item.displayTitle
                             }
@@ -735,9 +778,17 @@ fun PlayerScreen(
 
                             val displayPos = scrubPositionMs ?: currentPositionMs
                             val timeInfo = if (scrubPositionMs != null) {
-                                "${formatTime(displayPos)} / ${formatTime(durationMs)} · OK para saltar"
+                                stringResource(
+                                    R.string.player_scrub_hint,
+                                    formatTime(displayPos),
+                                    formatTime(durationMs)
+                                )
                             } else {
-                                "${formatTime(displayPos)} / ${formatTime(durationMs)}"
+                                stringResource(
+                                    R.string.player_time_display,
+                                    formatTime(displayPos),
+                                    formatTime(durationMs)
+                                )
                             }
 
                             Text(
@@ -747,7 +798,7 @@ fun PlayerScreen(
                             )
                         }
 
-                        Spacer(modifier = Modifier.height(6.dp))
+                        Spacer(modifier = Modifier.height(4.dp))
 
                         // Linha 2: Barra de Progresso Interativa (Scrubber / Arraste D-Pad)
                         NeoSeekbar(
@@ -766,65 +817,78 @@ fun PlayerScreen(
                             }
                         )
 
-                        Spacer(modifier = Modifier.height(10.dp))
+                        Spacer(modifier = Modifier.height(6.dp))
 
-                        // Linha 3: Controles Minimalistas com Ícones Vetoriais e Pílulas
-                        Row(
+                        // Linha 3: Controles roláveis (LazyRow evita overflow com 4+ fontes)
+                        LazyRow(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.onKeyEvent { keyEvent ->
-                                if (keyEvent.type == KeyEventType.KeyDown && keyEvent.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
-                                    showControls = false
-                                    true
-                                } else false
-                            }
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .onKeyEvent { keyEvent ->
+                                    if (keyEvent.type == KeyEventType.KeyDown &&
+                                        keyEvent.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_DPAD_DOWN
+                                    ) {
+                                        showControls = false
+                                        true
+                                    } else false
+                                }
                         ) {
-                            // Voltar
-                            NeoIconButton(
-                                icon = Icons.Filled.ArrowBack,
-                                contentDescription = "Voltar",
-                                onClick = onBackClicked
-                            )
+                            item(key = "ctrl_back") {
+                                NeoIconButton(
+                                    icon = Icons.Filled.ArrowBack,
+                                    contentDescription = stringResource(R.string.action_back),
+                                    onClick = onBackClicked
+                                )
+                            }
 
-                            // Voltar 10s
-                            NeoPillButton(
-                                text = "-10s",
-                                onClick = {
-                                    val newPos = computeSafeSeekPosition(exoPlayer.currentPosition, exoPlayer.duration, -10_000L)
-                                    exoPlayer.seekTo(newPos)
-                                    hudInteractionTick++
-                                }
-                            )
+                            item(key = "ctrl_rewind") {
+                                NeoPillButton(
+                                    text = stringResource(R.string.player_rewind_10s),
+                                    onClick = {
+                                        val newPos = computeSafeSeekPosition(exoPlayer.currentPosition, exoPlayer.duration, -10_000L)
+                                        exoPlayer.seekTo(newPos)
+                                        hudInteractionTick++
+                                    }
+                                )
+                            }
 
-                            // Play / Pause (Foco inicial com playPauseFocusRequester)
-                            NeoIconButton(
-                                icon = if (isPlaying) PauseIcon else Icons.Filled.PlayArrow,
-                                contentDescription = if (isPlaying) "Pausar" else "Continuar",
-                                onClick = {
-                                    if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
-                                    hudInteractionTick++
-                                },
-                                modifier = Modifier.focusRequester(playPauseFocusRequester)
-                            )
+                            item(key = "ctrl_play_pause") {
+                                NeoIconButton(
+                                    icon = if (isPlaying) PauseIcon else Icons.Filled.PlayArrow,
+                                    contentDescription = stringResource(
+                                        if (isPlaying) R.string.player_pause else R.string.player_play
+                                    ),
+                                    onClick = {
+                                        if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
+                                        hudInteractionTick++
+                                    },
+                                    modifier = Modifier.focusRequester(playPauseFocusRequester)
+                                )
+                            }
 
-                            // Avançar 10s
-                            NeoPillButton(
-                                text = "+10s",
-                                onClick = {
-                                    val newPos = computeSafeSeekPosition(exoPlayer.currentPosition, exoPlayer.duration, 10_000L)
-                                    exoPlayer.seekTo(newPos)
-                                    hudInteractionTick++
-                                }
-                            )
+                            item(key = "ctrl_forward") {
+                                NeoPillButton(
+                                    text = stringResource(R.string.player_forward_10s),
+                                    onClick = {
+                                        val newPos = computeSafeSeekPosition(exoPlayer.currentPosition, exoPlayer.duration, 10_000L)
+                                        exoPlayer.seekTo(newPos)
+                                        hudInteractionTick++
+                                    }
+                                )
+                            }
 
-                            // Fontes de reprodução (Pílulas compactas)
                             if (sources.size > 1) {
-                                Spacer(modifier = Modifier.width(8.dp))
-                                sources.forEachIndexed { idx, src ->
+                                item(key = "ctrl_sources_spacer") {
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                }
+                                itemsIndexed(sources, key = { idx, _ -> "ctrl_src_$idx" }) { idx, src ->
                                     val isSelected = (idx == currentSourceIndex)
                                     NeoPillButton(
-                                        text = "Fonte ${idx + 1}",
+                                        text = stringResource(R.string.player_source_label, idx + 1),
                                         isSelected = isSelected,
+                                        role = Role.Tab,
                                         onClick = {
                                             if (currentSourceIndex != idx) {
                                                 currentSourceIndex = idx
@@ -836,13 +900,16 @@ fun PlayerScreen(
                                 }
                             }
 
-                            // Botão Próximo Episódio para Séries
-                            if ((item.isTv || season > 0) && onPlayNextEpisode != null) {
-                                Spacer(modifier = Modifier.width(8.dp))
-                                NeoPillButton(
-                                    text = "Próximo ep",
-                                    onClick = { onPlayNextEpisode(season, episode + 1) }
-                                )
+                            if (canShowNextEpisode) {
+                                item(key = "ctrl_next_ep_spacer") {
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                }
+                                item(key = "ctrl_next_ep") {
+                                    NeoPillButton(
+                                        text = stringResource(R.string.player_next_episode),
+                                        onClick = { onPlayNextEpisode?.invoke(season, episode + 1) }
+                                    )
+                                }
                             }
                         }
                     }
@@ -1042,8 +1109,8 @@ private fun formatTime(ms: Long): String {
     val minutes = (totalSeconds % 3600) / 60
     val seconds = totalSeconds % 60
     return if (hours > 0) {
-        String.format("%02d:%02d:%02d", hours, minutes, seconds)
+        String.format(Locale.US, "%02d:%02d:%02d", hours, minutes, seconds)
     } else {
-        String.format("%02d:%02d", minutes, seconds)
+        String.format(Locale.US, "%02d:%02d", minutes, seconds)
     }
 }

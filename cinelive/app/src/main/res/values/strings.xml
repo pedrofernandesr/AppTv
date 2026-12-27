@@ -1,3 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">CineLive</string>
+
+    <plurals name="channels_count">
+        <item quantity="one">%d canal</item>
+        <item quantity="other">%d canais</item>
+    </plurals>
+
+    <plurals name="events_count">
+        <item quantity="one">%d evento</item>
+        <item quantity="other">%d eventos</item>
+    </plurals>
+
+    <plurals name="signals_count">
+        <item quantity="one">%d sinal</item>
+        <item quantity="other">%d sinais</item>
+    </plurals>
+
+    <string name="badge_live">AO VIVO</string>
+    <string name="badge_on_air">NO AR</string>
+
+    <string name="drawer_title_guide">Guia · %1$s</string>
+    <string name="drawer_title_sports">Esportes · %1$s</string>
+    <string name="catalog_title_channels">CineLive · %1$s</string>
+    <string name="catalog_title_sports">Esportes · %1$s</string>
+
+    <string name="action_open_catalog_grid">Abrir catálogo em grade</string>
+    <string name="action_back">Voltar</string>
+    <string name="action_retry">Tentar novamente</string>
+    <string name="action_switch_server">Trocar servidor</string>
+    <string name="action_open_guide">Abrir guia</string>
+
+    <string name="hint_drawer_controls">OK assistir · Voltar fechar</string>
+    <string name="hint_catalog_controls">Setas navegar · OK assistir</string>
+    <string name="hint_epg_controls">◀ Guia · ▲▼ Canais · Segure OK para Grade</string>
+    <string name="hint_first_use">Use ◀ para Guia · ▲▼ para Canais · Segure OK para Grade</string>
+    <string name="hint_double_back_exit">Pressione Voltar novamente para sair</string>
+
+    <string name="status_tuning">Sintonizando sinal…</string>
+    <string name="status_tuning_channel">Sintonizando · %1$s</string>
+
+    <string name="epg_up_next">A seguir · %1$s</string>
+    <string name="epg_signal_info">Sinal %1$d/%2$d · %3$s</string>
+    <string name="epg_provider_primary">Principal</string>
+    <string name="epg_provider_alternative">Servidor Alternativo</string>
+
+    <string name="empty_channels_category">Nenhum canal disponível nesta categoria</string>
+    <string name="empty_sports_events">Nenhum evento esportivo disponível no momento</string>
+
+    <string name="error_unstable_signal_title">Sinal instável</string>
+    <string name="error_exo_playback">Não foi possível reproduzir este canal agora. Tente trocar de servidor ou mudar de canal.</string>
+    <string name="error_channel_offline_title">Canal temporariamente fora do ar</string>
+    <string name="error_webview_offline">O servidor do canal está instável no momento. Use as setas para cima ou para baixo para trocar de canal.</string>
+    <string name="error_tuning_title">Falha na sintonia</string>
+    <string name="error_tuning_fallback">Não foi possível carregar a transmissão.</string>
+
+    <string name="fallback_category_channel">Canal</string>
+    <string name="fallback_sports_event">Evento Esportivo</string>
+    <string name="fallback_sports_category">Esportes</string>
+    <string name="fallback_sports_short">ESP</string>
 </resources>

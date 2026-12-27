@@ -36,20 +36,34 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.pedro.cinetv.R
+import com.pedro.cinetv.ui.theme.LocalReducedMotion
 import com.pedro.cinetv.ui.theme.NeoColors
 import com.pedro.cinetv.ui.theme.NeoDimens
 import com.pedro.cinetv.ui.theme.NeoMotion
 import com.pedro.cinetv.ui.theme.NeoType
+import java.util.Locale
 
 @Composable
 fun NeoCard(
@@ -57,10 +71,11 @@ fun NeoCard(
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit
 ) {
+    val reducedMotion = LocalReducedMotion.current
     var isFocused by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(
-        targetValue = if (isFocused) NeoMotion.PosterScale else 1f,
-        animationSpec = tween(NeoMotion.FocusMs),
+        targetValue = if (isFocused && !reducedMotion) NeoMotion.PosterScale else 1f,
+        animationSpec = tween(if (reducedMotion) 0 else NeoMotion.FocusMs),
         label = "neoCardScale"
     )
     val shape = RoundedCornerShape(NeoDimens.RadiusMd)
@@ -79,8 +94,9 @@ fun NeoCard(
                 color = if (isFocused) NeoColors.FocusRing else NeoColors.BorderRest,
                 shape = shape
             )
+            .semantics(mergeDescendants = true) {}
             .onFocusChanged { isFocused = it.isFocused }
-            .clickable(onClick = onClick),
+            .clickable(onClick = onClick, role = Role.Button),
         content = content
     )
 }
@@ -93,6 +109,7 @@ fun NeoPosterCard(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    var loadFailed by remember(posterUrl) { mutableStateOf(false) }
     val imageRequest = remember(posterUrl) {
         ImageRequest.Builder(context)
             .data(posterUrl)
@@ -105,12 +122,45 @@ fun NeoPosterCard(
             .width(NeoDimens.PosterW)
             .height(NeoDimens.PosterH)
     ) {
-        AsyncImage(
-            model = imageRequest,
-            contentDescription = title,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize()
-        )
+        if (posterUrl.isNotBlank() && !loadFailed) {
+            AsyncImage(
+                model = imageRequest,
+                contentDescription = title,
+                contentScale = ContentScale.Crop,
+                onError = { loadFailed = true },
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(NeoColors.SurfaceElevated)
+                    .padding(horizontal = 12.dp, vertical = 14.dp)
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(28.dp)
+                            .height(3.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(NeoColors.Accent)
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = title,
+                        style = NeoType.CardTitle,
+                        color = NeoColors.TextPrimary,
+                        textAlign = TextAlign.Center,
+                        maxLines = 4,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -137,7 +187,7 @@ fun NeoBackdropCard(
     ) {
         AsyncImage(
             model = imageRequest,
-            contentDescription = title,
+            contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize()
         )
@@ -207,7 +257,7 @@ fun NeoEpisodeCard(
     ) {
         AsyncImage(
             model = imageRequest,
-            contentDescription = name,
+            contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize()
         )
@@ -230,7 +280,7 @@ fun NeoEpisodeCard(
                 .padding(horizontal = 12.dp, vertical = 10.dp)
         ) {
             Text(
-                text = "Ep $episodeNumber · $name",
+                text = stringResource(R.string.episode_card_label, episodeNumber, name),
                 style = NeoType.CardTitle,
                 color = NeoColors.TextPrimary,
                 maxLines = 1,
@@ -239,7 +289,7 @@ fun NeoEpisodeCard(
             if (runtimeMinutes != null && runtimeMinutes > 0) {
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = "$runtimeMinutes min",
+                    text = pluralStringResource(R.plurals.runtime_minutes, runtimeMinutes, runtimeMinutes),
                     style = NeoType.Badge,
                     color = NeoColors.Accent
                 )
@@ -264,15 +314,31 @@ fun NeoContinueWatchingCard(
             .size(360, 203)
             .build()
     }
+    val sub = if (item.isTv) {
+        stringResource(R.string.continue_watching_series_sub, item.season, item.episode)
+    } else {
+        stringResource(R.string.media_type_movie)
+    }
+    val percentWatched = (item.progressRatio * 100f).toInt().coerceIn(0, 100)
+    val a11yDescription = stringResource(
+        R.string.a11y_continue_watching_card,
+        item.title,
+        sub,
+        percentWatched
+    )
+
     NeoCard(
         onClick = onClick,
         modifier = modifier
             .width(NeoDimens.BackdropW)
             .height(NeoDimens.BackdropH)
+            .semantics(mergeDescendants = true) {
+                contentDescription = a11yDescription
+            }
     ) {
         AsyncImage(
             model = imageRequest,
-            contentDescription = item.title,
+            contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize()
         )
@@ -283,8 +349,9 @@ fun NeoContinueWatchingCard(
                     Brush.verticalGradient(
                         colorStops = arrayOf(
                             0.0f to Color.Transparent,
-                            0.35f to Color.Transparent,
-                            1.0f to NeoColors.Bg.copy(alpha = 0.92f)
+                            0.22f to Color.Transparent,
+                            0.55f to NeoColors.Bg.copy(alpha = 0.72f),
+                            1.0f to NeoColors.Bg.copy(alpha = 0.96f)
                         )
                     )
                 )
@@ -303,7 +370,6 @@ fun NeoContinueWatchingCard(
                 overflow = TextOverflow.Ellipsis
             )
             Spacer(modifier = Modifier.height(2.dp))
-            val sub = if (item.isTv) "T${item.season} · Ep ${item.episode}" else "Filme"
             Text(
                 text = sub,
                 style = NeoType.Badge,
@@ -316,7 +382,7 @@ fun NeoContinueWatchingCard(
                     .fillMaxWidth()
                     .height(4.dp)
                     .clip(RoundedCornerShape(50))
-                    .background(Color.White.copy(alpha = 0.22f))
+                    .background(NeoColors.Slate)
             ) {
                 Box(
                     modifier = Modifier
@@ -330,7 +396,7 @@ fun NeoContinueWatchingCard(
     }
 }
 
-enum class NeoButtonVariant { Primary, Secondary }
+enum class NeoButtonVariant { Primary, Secondary, Destructive }
 
 @Composable
 fun NeoButton(
@@ -340,10 +406,11 @@ fun NeoButton(
     variant: NeoButtonVariant = NeoButtonVariant.Primary,
     isSelected: Boolean = false
 ) {
+    val reducedMotion = LocalReducedMotion.current
     var isFocused by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(
-        targetValue = if (isFocused) NeoMotion.ButtonScale else 1f,
-        animationSpec = tween(NeoMotion.FocusMs),
+        targetValue = if (isFocused && !reducedMotion) NeoMotion.ButtonScale else 1f,
+        animationSpec = tween(if (reducedMotion) 0 else NeoMotion.FocusMs),
         label = "buttonScale"
     )
     val shape = RoundedCornerShape(50)
@@ -351,23 +418,25 @@ fun NeoButton(
     val bg = when {
         isFocused -> NeoColors.FocusRing
         variant == NeoButtonVariant.Primary -> NeoColors.Accent
+        variant == NeoButtonVariant.Destructive -> NeoColors.RedBadge
         isSelected -> NeoColors.AccentSoft
         else -> NeoColors.SurfaceElevated.copy(alpha = 0.92f)
     }
     val textColor = when {
         isFocused -> NeoColors.OnFocus
         variant == NeoButtonVariant.Primary -> NeoColors.OnAccent
+        variant == NeoButtonVariant.Destructive -> Color.White
         isSelected -> NeoColors.Accent
         else -> NeoColors.TextPrimary
     }
     val borderColor = when {
         isFocused -> Color.Transparent
-        variant == NeoButtonVariant.Primary -> Color.Transparent
+        variant == NeoButtonVariant.Primary || variant == NeoButtonVariant.Destructive -> Color.Transparent
         isSelected -> NeoColors.Accent
-        else -> NeoColors.BorderRest
+        else -> NeoColors.BorderInteractive
     }
     val borderWidth = when {
-        isFocused || variant == NeoButtonVariant.Primary -> 0.dp
+        isFocused || variant == NeoButtonVariant.Primary || variant == NeoButtonVariant.Destructive -> 0.dp
         isSelected -> 1.5.dp
         else -> NeoDimens.BorderRest
     }
@@ -387,20 +456,36 @@ fun NeoButton(
                     Modifier.border(width = borderWidth, color = borderColor, shape = shape)
                 } else Modifier
             )
+            .semantics {
+                if (isSelected) selected = true
+            }
             .onFocusChanged { isFocused = it.isFocused }
-            .clickable(onClick = onClick)
+            .clickable(onClick = onClick, role = Role.Button)
             .padding(horizontal = 22.dp)
     ) {
-        Text(
-            text = text,
-            style = if (!isFocused && variant == NeoButtonVariant.Primary) {
-                NeoType.Button.copy(fontWeight = FontWeight.Bold)
-            } else {
-                NeoType.Button
-            },
-            color = textColor,
-            maxLines = 1
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            if (isSelected) {
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(if (isFocused) NeoColors.OnFocus else NeoColors.Accent)
+                )
+            }
+            Text(
+                text = text,
+                style = if (!isFocused && (variant == NeoButtonVariant.Primary || variant == NeoButtonVariant.Destructive)) {
+                    NeoType.Button.copy(fontWeight = FontWeight.Bold)
+                } else {
+                    NeoType.Button
+                },
+                color = textColor,
+                maxLines = 1
+            )
+        }
     }
 }
 
@@ -413,12 +498,13 @@ fun NeoIconButton(
     contentDescription: String?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    buttonSize: Dp = 42.dp
+    buttonSize: Dp = NeoDimens.MinTouchTarget
 ) {
+    val reducedMotion = LocalReducedMotion.current
     var isFocused by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(
-        targetValue = if (isFocused) 1.08f else 1f,
-        animationSpec = tween(NeoMotion.FocusMs),
+        targetValue = if (isFocused && !reducedMotion) 1.08f else 1f,
+        animationSpec = tween(if (reducedMotion) 0 else NeoMotion.FocusMs),
         label = "iconButtonScale"
     )
 
@@ -437,15 +523,20 @@ fun NeoIconButton(
             .background(bg, CircleShape)
             .then(
                 if (!isFocused) {
-                    Modifier.border(width = NeoDimens.BorderRest, color = NeoColors.BorderRest, shape = CircleShape)
+                    Modifier.border(width = NeoDimens.BorderRest, color = NeoColors.BorderInteractive, shape = CircleShape)
                 } else Modifier
             )
+            .semantics {
+                if (contentDescription != null) {
+                    this.contentDescription = contentDescription
+                }
+            }
             .onFocusChanged { isFocused = it.isFocused }
-            .clickable(onClick = onClick)
+            .clickable(onClick = onClick, role = Role.Button)
     ) {
         Icon(
             imageVector = icon,
-            contentDescription = contentDescription,
+            contentDescription = null,
             tint = iconColor,
             modifier = Modifier.size(buttonSize * 0.52f)
         )
@@ -453,19 +544,21 @@ fun NeoIconButton(
 }
 
 /**
- * Pílula arredondada compacta para filtros, temporadas e fontes de streaming.
+ * Pílula arredondada compacta para filtros, temporadas e fontes de reprodução.
  */
 @Composable
 fun NeoPillButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    isSelected: Boolean = false
+    isSelected: Boolean = false,
+    role: Role = Role.Button
 ) {
+    val reducedMotion = LocalReducedMotion.current
     var isFocused by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(
-        targetValue = if (isFocused) NeoMotion.ButtonScale else 1f,
-        animationSpec = tween(NeoMotion.FocusMs),
+        targetValue = if (isFocused && !reducedMotion) NeoMotion.ButtonScale else 1f,
+        animationSpec = tween(if (reducedMotion) 0 else NeoMotion.FocusMs),
         label = "pillScale"
     )
     val shape = RoundedCornerShape(50)
@@ -483,7 +576,7 @@ fun NeoPillButton(
     val borderColor = when {
         isFocused -> Color.Transparent
         isSelected -> NeoColors.Accent
-        else -> NeoColors.BorderRest
+        else -> NeoColors.BorderInteractive
     }
     val borderWidth = when {
         isFocused -> 0.dp
@@ -494,7 +587,7 @@ fun NeoPillButton(
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
-            .height(40.dp)
+            .height(NeoDimens.MinTouchTarget)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
@@ -506,23 +599,41 @@ fun NeoPillButton(
                     Modifier.border(width = borderWidth, color = borderColor, shape = shape)
                 } else Modifier
             )
+            .semantics {
+                if (role == Role.Tab || isSelected) {
+                    selected = isSelected
+                }
+            }
             .onFocusChanged { isFocused = it.isFocused }
-            .clickable(onClick = onClick)
+            .clickable(onClick = onClick, role = role)
             .padding(horizontal = 16.dp)
     ) {
-        Text(
-            text = text,
-            style = NeoType.Badge,
-            color = textColor,
-            maxLines = 1
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            if (isSelected) {
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(if (isFocused) NeoColors.OnFocus else NeoColors.Accent)
+                )
+            }
+            Text(
+                text = text,
+                style = NeoType.Badge,
+                color = textColor,
+                maxLines = 1
+            )
+        }
     }
 }
 
 /**
  * Barra de progresso / Seekbar interativa para Smart TV.
  * Permite ao usuário arrastar o progresso usando o controle remoto (D-Pad Esquerda/Direita)
- * com indicador circular em destaque e salto direto ao clicar OK.
+ * com indicador circular em destaque e salto direto ao clicar OK/Enter.
  */
 @Composable
 fun NeoSeekbar(
@@ -533,6 +644,7 @@ fun NeoSeekbar(
     onSeekCommit: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val reducedMotion = LocalReducedMotion.current
     var isFocused by remember { mutableStateOf(false) }
 
     val displayPos = scrubPositionMs ?: currentPositionMs
@@ -540,16 +652,36 @@ fun NeoSeekbar(
 
     val trackHeight by animateFloatAsState(
         targetValue = if (isFocused) 7f else 4f,
-        animationSpec = tween(NeoMotion.FocusMs),
+        animationSpec = tween(if (reducedMotion) 0 else NeoMotion.FocusMs),
         label = "trackHeight"
     )
     val trackShape = RoundedCornerShape(50)
+    val timelineLabel = stringResource(R.string.a11y_seekbar_label)
+    val stateDesc = stringResource(
+        R.string.a11y_seekbar_state,
+        formatSeekbarTime(displayPos),
+        formatSeekbarTime(durationMs)
+    )
 
     BoxWithConstraints(
         contentAlignment = Alignment.CenterStart,
         modifier = modifier
             .fillMaxWidth()
-            .height(28.dp)
+            .height(NeoDimens.MinTouchTarget)
+            .semantics {
+                contentDescription = timelineLabel
+                stateDescription = stateDesc
+                progressBarRangeInfo = ProgressBarRangeInfo(progress, 0f..1f)
+                setProgress { target ->
+                    if (durationMs > 0L) {
+                        val targetMs = (durationMs * target.coerceIn(0f, 1f)).toLong()
+                        onSeekCommit(targetMs)
+                        true
+                    } else {
+                        false
+                    }
+                }
+            }
             .onFocusChanged { isFocused = it.isFocused }
             .focusable()
             .onKeyEvent { keyEvent ->
@@ -569,7 +701,8 @@ fun NeoSeekbar(
                             onScrub(newPos)
                             true
                         }
-                        KeyEvent.KEYCODE_DPAD_CENTER -> {
+                        KeyEvent.KEYCODE_DPAD_CENTER,
+                        KeyEvent.KEYCODE_ENTER -> {
                             val target = scrubPositionMs ?: currentPositionMs
                             onSeekCommit(target)
                             true
@@ -581,13 +714,13 @@ fun NeoSeekbar(
     ) {
         val totalWidth = maxWidth
 
-        // Track de fundo em pílula
+        // Track de fundo em pílula com contraste >= 3:1 (WCAG 1.4.11)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(trackHeight.dp)
                 .clip(trackShape)
-                .background(Color.White.copy(alpha = 0.22f), trackShape)
+                .background(NeoColors.Slate, trackShape)
         )
 
         // Track preenchido
@@ -613,6 +746,18 @@ fun NeoSeekbar(
                     .border(2.dp, NeoColors.Accent, CircleShape)
             )
         }
+    }
+}
+
+private fun formatSeekbarTime(ms: Long): String {
+    val totalSeconds = (ms / 1000).coerceAtLeast(0)
+    val hours = totalSeconds / 3600
+    val minutes = (totalSeconds % 3600) / 60
+    val seconds = totalSeconds % 60
+    return if (hours > 0) {
+        String.format(Locale.US, "%02d:%02d:%02d", hours, minutes, seconds)
+    } else {
+        String.format(Locale.US, "%02d:%02d", minutes, seconds)
     }
 }
 
@@ -646,6 +791,9 @@ fun NeoRatingBar(
     modifier: Modifier = Modifier
 ) {
     val shape = RoundedCornerShape(50)
+    val formatted = String.format(Locale.getDefault(), "%.1f", voteAverage)
+    val ratingDesc = stringResource(R.string.a11y_rating, formatted)
+
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -653,6 +801,9 @@ fun NeoRatingBar(
             .clip(shape)
             .background(NeoColors.SurfaceElevated, shape)
             .border(NeoDimens.BorderRest, NeoColors.BorderRest, shape)
+            .semantics(mergeDescendants = true) {
+                contentDescription = ratingDesc
+            }
             .padding(horizontal = 10.dp, vertical = 4.dp)
     ) {
         Icon(
@@ -662,7 +813,7 @@ fun NeoRatingBar(
             modifier = Modifier.size(16.dp)
         )
         Text(
-            text = String.format("%.1f", voteAverage),
+            text = formatted,
             style = NeoType.Timecode,
             color = NeoColors.TextPrimary
         )
@@ -733,17 +884,18 @@ fun NeoSearchField(
     }
 
     val capsuleShape = RoundedCornerShape(18.dp)
+    val clearSearchDesc = stringResource(R.string.a11y_clear_search)
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
             .fillMaxWidth()
-            .height(54.dp)
+            .height(56.dp)
             .clip(capsuleShape)
             .background(if (isFocused) NeoColors.SurfaceFocused else NeoColors.SurfaceElevated, capsuleShape)
             .border(
                 width = if (isFocused) NeoDimens.BorderFocus else NeoDimens.BorderRest,
-                color = if (isFocused) NeoColors.FocusRing else NeoColors.BorderRest,
+                color = if (isFocused) NeoColors.FocusRing else NeoColors.BorderInteractive,
                 shape = capsuleShape
             )
             .onFocusChanged { isFocused = it.hasFocus }
@@ -762,7 +914,7 @@ fun NeoSearchField(
         ) {
             if (query.isEmpty()) {
                 Text(
-                    text = "Buscar filmes ou séries...",
+                    text = stringResource(R.string.search_placeholder),
                     style = NeoType.Body,
                     color = NeoColors.TextMuted,
                     maxLines = 1,
@@ -830,6 +982,11 @@ fun NeoSearchField(
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
+                    .defaultMinSize(
+                        minWidth = NeoDimens.MinTouchTarget,
+                        minHeight = NeoDimens.MinTouchTarget
+                    )
+                    .height(NeoDimens.MinTouchTarget)
                     .clip(clearShape)
                     .background(
                         if (isClearFocused) NeoColors.FocusRing else NeoColors.Surface,
@@ -837,15 +994,21 @@ fun NeoSearchField(
                     )
                     .then(
                         if (!isClearFocused) {
-                            Modifier.border(NeoDimens.BorderRest, NeoColors.BorderRest, clearShape)
+                            Modifier.border(NeoDimens.BorderRest, NeoColors.BorderInteractive, clearShape)
                         } else Modifier
                     )
+                    .semantics {
+                        contentDescription = clearSearchDesc
+                    }
                     .onFocusChanged { isClearFocused = it.isFocused }
-                    .clickable { onQueryChange("") }
-                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                    .clickable(role = Role.Button) {
+                        onQueryChange("")
+                        runCatching { focusRequester?.requestFocus() }
+                    }
+                    .padding(horizontal = 14.dp)
             ) {
                 Text(
-                    text = "Limpar",
+                    text = stringResource(R.string.action_clear),
                     style = NeoType.Badge,
                     color = if (isClearFocused) NeoColors.OnFocus else NeoColors.TextSecondary
                 )

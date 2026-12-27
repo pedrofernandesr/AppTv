@@ -76,16 +76,21 @@ class TmdbRepository(private val api: TmdbApi = TmdbClient.api) {
         }
     }
 
-    suspend fun search(query: String): List<TmdbItem> = withContext(Dispatchers.IO) {
-        if (query.isBlank()) return@withContext emptyList()
+    suspend fun search(query: String): List<TmdbItem> =
+        searchResult(query).getOrDefault(emptyList())
+
+    suspend fun searchResult(query: String): Result<List<TmdbItem>> = withContext(Dispatchers.IO) {
+        if (query.isBlank()) return@withContext Result.success(emptyList())
         if (!hasApiKey) {
-            return@withContext (mockTrending() + mockMovies() + mockSeries())
-                .filter { it.displayTitle.contains(query, ignoreCase = true) }
+            return@withContext Result.success(
+                (mockTrending() + mockMovies() + mockSeries())
+                    .filter { it.displayTitle.contains(query, ignoreCase = true) }
+            )
         }
         try {
-            normalizeCatalogItems(api.searchMulti(query).results)
+            Result.success(normalizeCatalogItems(api.searchMulti(query).results))
         } catch (e: Exception) {
-            emptyList()
+            Result.failure(e)
         }
     }
 
@@ -181,7 +186,7 @@ class TmdbRepository(private val api: TmdbApi = TmdbClient.api) {
             TmdbItem(
                 id = 915935,
                 title = "Anatomia de uma Queda",
-                overview = "Uma mulher é suspeita do assassinato do marido, e o único testemunha é o filho cego do casal, que enfrenta um dilema moral enquanto o julgamento se desenrola.",
+                overview = "Uma mulher é suspeita do assassinato do marido, e a única testemunha é o filho cego do casal, que enfrenta um dilema moral enquanto o julgamento se desenrola.",
                 posterPath = "/5pmsrV853R440yLp1vGg0vVp28C.jpg",
                 backdropPath = "/d5N0f2U7n7iG0lQ9vK8hM9u1B.jpg",
                 voteAverage = 7.7,

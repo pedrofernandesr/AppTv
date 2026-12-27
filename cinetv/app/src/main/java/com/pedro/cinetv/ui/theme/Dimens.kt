@@ -3,7 +3,7 @@ package com.pedro.cinetv.ui.theme
 import androidx.compose.ui.unit.dp
 
 object NeoDimens {
-    val SafeH = 52.dp
+    val SafeH = 48.dp
     val SafeV = 28.dp
 
     val RadiusSm = 10.dp
@@ -19,6 +19,7 @@ object NeoDimens {
     val BackdropW = 240.dp
     val BackdropH = 135.dp
     val ButtonH = 46.dp
+    val MinTouchTarget = 44.dp
     val Gap = 16.dp
     val Gap2 = 24.dp
 }

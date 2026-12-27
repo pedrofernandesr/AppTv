@@ -1,8 +1,13 @@
 package com.pedro.cinetv.ui.screens.home
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.pedro.cinetv.R
 import com.pedro.cinetv.data.api.TmdbRepository
 import com.pedro.cinetv.data.model.TmdbItem
 import kotlinx.coroutines.async
@@ -11,6 +16,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import java.io.IOException
 
 data class HomeUiState(
     val isLoading: Boolean = true,
@@ -19,7 +25,7 @@ data class HomeUiState(
     val popularMovies: List<TmdbItem> = emptyList(),
     val popularSeries: List<TmdbItem> = emptyList(),
     val nowPlaying: List<TmdbItem> = emptyList(),
-    val errorMessage: String? = null
+    @StringRes val errorMessageRes: Int? = null
 )
 
 class HomeViewModel(
@@ -29,14 +35,18 @@ class HomeViewModel(
     private val _uiState = MutableStateFlow(HomeUiState())
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
 
-    // Memória de rolagem e posição: mantém a posição exata das fileiras quando o usuário entra e volta de um filme
+    // Memória de rolagem, filtro e foco: preserva estado ao retornar de Detalhes, Player ou Busca
     val listState = LazyListState()
+    val continueWatchingRowState = LazyListState()
     val trendingRowState = LazyListState()
     val popularMoviesRowState = LazyListState()
     val popularSeriesRowState = LazyListState()
     val nowPlayingRowState = LazyListState()
 
+    var activeFilter by mutableStateOf("INICIO")
+    var isBannerFocused by mutableStateOf(true)
     var lastFocusedItemId: Int? = null
+    var lastFocusedCardKey: String? = null
 
     init {
         loadCatalog()
@@ -44,7 +54,7 @@ class HomeViewModel(
 
     fun loadCatalog() {
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null)
+            _uiState.value = _uiState.value.copy(isLoading = true, errorMessageRes = null)
             try {
                 val (trending, movies, series, nowPlaying) = coroutineScope {
                     val trendingDef = async { repository.getTrending() }
@@ -68,9 +78,13 @@ class HomeViewModel(
                     nowPlaying = nowPlaying
                 )
             } catch (e: Exception) {
+                val friendlyError = when (e) {
+                    is IOException -> R.string.home_error_network
+                    else -> R.string.home_error_generic
+                }
                 _uiState.value = HomeUiState(
                     isLoading = false,
-                    errorMessage = e.localizedMessage ?: "Não foi possível carregar o catálogo"
+                    errorMessageRes = friendlyError
                 )
             }
         }

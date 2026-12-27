@@ -1,3 +1,95 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">CineTV</string>
+
+    <!-- Common -->
+    <string name="action_back">Voltar</string>
+    <string name="action_retry">Tentar novamente</string>
+    <string name="action_cancel">Cancelar</string>
+    <string name="action_remove">Remover</string>
+    <string name="action_clear">Limpar</string>
+    <string name="action_search">Buscar</string>
+    <string name="action_details">Detalhes</string>
+    <string name="media_type_movie">Filme</string>
+    <string name="media_type_series">Série</string>
+    <string name="untitled_item">Sem título</string>
+
+    <!-- Home -->
+    <string name="home_loading_catalog">Carregando catálogo…</string>
+    <string name="home_error_network">Sem conexão com a internet. Verifique sua rede e tente novamente.</string>
+    <string name="home_error_generic">Não foi possível carregar o catálogo agora. Tente novamente em instantes.</string>
+    <string name="home_featured_prefix">Em destaque · %1$s</string>
+    <string name="home_filter_home">Início</string>
+    <string name="home_filter_movies">Filmes</string>
+    <string name="home_filter_series">Séries</string>
+    <string name="home_watch_now">Assistir agora</string>
+    <string name="home_watch_series">Assistir série</string>
+    <string name="home_row_continue_watching">Continuar assistindo</string>
+    <string name="home_row_trending">Em alta na semana</string>
+    <string name="home_row_popular_movies">Filmes populares</string>
+    <string name="home_row_popular_series">Séries populares</string>
+    <string name="home_row_now_playing">Em cartaz</string>
+    <string name="home_exit_confirm_hint">Pressione Voltar novamente para sair</string>
+
+    <!-- Details -->
+    <string name="details_synopsis_label">Sinopse</string>
+    <string name="details_no_synopsis">Nenhuma sinopse disponível.</string>
+    <string name="details_resume_movie">Retomar · %1$s / %2$s</string>
+    <string name="details_resume_series">Retomar · T%1$d · Ep %2$d · %3$s / %4$s</string>
+    <string name="details_continue_at">Continuar · %1$s</string>
+    <string name="details_from_beginning">Do início</string>
+    <string name="details_remove_history">Remover do histórico</string>
+    <string name="details_remove_dialog_title">Remover do histórico?</string>
+    <string name="details_remove_dialog_message">O progresso salvo deste título será apagado.</string>
+    <string name="details_seasons_title">Temporadas</string>
+    <string name="details_season_pill">Temp. %1$d</string>
+    <string name="details_season_default_name">Temporada %1$d</string>
+    <string name="details_episodes_title">Episódios · Temporada %1$d</string>
+    <string name="details_episodes_error">Não foi possível carregar os episódios desta temporada.</string>
+    <string name="details_episode_default_name">Episódio %1$d</string>
+
+    <!-- Search -->
+    <string name="search_placeholder">Buscar filmes ou séries…</string>
+    <string name="search_prompt_empty">Digite o nome de um filme ou série para buscar</string>
+    <string name="search_no_results">Nenhum resultado encontrado para "%1$s"</string>
+    <string name="search_network_error">Não foi possível realizar a busca. Verifique sua conexão e tente novamente.</string>
+
+    <!-- Player -->
+    <string name="player_loading_sources">Obtendo fontes de vídeo…</string>
+    <string name="player_buffering">Carregando…</string>
+    <string name="player_resume_notice">Retomando de %1$s</string>
+    <string name="player_error_title">Não foi possível reproduzir</string>
+    <string name="player_error_playback">Não foi possível reproduzir este vídeo agora. Tente outra fonte ou verifique sua internet.</string>
+    <string name="player_error_no_sources">Nenhum vídeo disponível no momento para este título.</string>
+    <string name="player_try_another_source">Tentar outra fonte</string>
+    <string name="player_scrub_hint">%1$s / %2$s · OK para saltar</string>
+    <string name="player_time_display">%1$s / %2$s</string>
+    <string name="player_rewind_10s">-10s</string>
+    <string name="player_forward_10s">+10s</string>
+    <string name="player_rewind_notice">-10s · %1$s</string>
+    <string name="player_forward_notice">+10s · %1$s</string>
+    <string name="player_pause">Pausar</string>
+    <string name="player_play">Continuar</string>
+    <string name="player_source_label">Fonte %1$d</string>
+    <string name="player_next_episode">Próximo episódio</string>
+    <string name="player_series_header">%1$s · T%2$d · Ep %3$d</string>
+    <string name="player_series_header_with_title">%1$s · T%2$d · Ep %3$d · %4$s</string>
+
+    <!-- Components & Accessibility -->
+    <string name="episode_card_label">Ep %1$d · %2$s</string>
+    <string name="continue_watching_series_sub">T%1$d · Ep %2$d</string>
+    <string name="a11y_continue_watching_card">%1$s, %2$s, %3$d%% assistido</string>
+    <string name="a11y_rating">Avaliação %1$s de 10</string>
+    <string name="a11y_seekbar_label">Linha do tempo</string>
+    <string name="a11y_seekbar_state">%1$s de %2$s</string>
+    <string name="a11y_clear_search">Limpar busca</string>
+
+    <plurals name="runtime_minutes">
+        <item quantity="one">%1$d min</item>
+        <item quantity="other">%1$d min</item>
+    </plurals>
+    <plurals name="episodes_count">
+        <item quantity="one">%1$d episódio</item>
+        <item quantity="other">%1$d episódios</item>
+    </plurals>
 </resources>

@@ -21,4 +21,11 @@ class TmdbRepositoryFilterTest {
         assertEquals(listOf("movie_100", "tv_100"), normalized.map { it.uniqueKey })
         assertNotEquals(normalized[0].uniqueKey, normalized[1].uniqueKey)
     }
+
+    @Test
+    fun tmdbItemUsesFriendlyTitleAndEmptyYearFallback() {
+        val emptyItem = TmdbItem(id = 999)
+        assertEquals("Sem título", emptyItem.displayTitle)
+        assertEquals("", emptyItem.year)
+    }
 }

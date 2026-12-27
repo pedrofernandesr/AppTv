@@ -1,5 +1,6 @@
 package com.pedro.cinetv.ui.screens.details
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -24,10 +25,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.pedro.cinetv.R
 import com.pedro.cinetv.data.api.TmdbRepository
 import com.pedro.cinetv.data.local.PlaybackHistoryManager
 import com.pedro.cinetv.data.model.TmdbItem
@@ -38,19 +45,29 @@ import com.pedro.cinetv.ui.components.*
 import com.pedro.cinetv.ui.theme.NeoColors
 import com.pedro.cinetv.ui.theme.NeoDimens
 import com.pedro.cinetv.ui.theme.NeoType
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.util.Locale
 
 @Composable
 fun DetailsScreen(
     item: TmdbItem,
     onBackClicked: () -> Unit,
-    onPlayVideo: (season: Int, episode: Int, episodeTitle: String?) -> Unit,
+    onPlayVideo: (
+        season: Int,
+        episode: Int,
+        episodeTitle: String?,
+        startFromBeginning: Boolean,
+        totalEpisodesInSeason: Int?
+    ) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     val repository = remember { TmdbRepository() }
     val playButtonFocusRequester = remember { FocusRequester() }
+    val removeHistoryFocusRequester = remember { FocusRequester() }
+    val cancelDialogFocusRequester = remember { FocusRequester() }
     val detailsListState = rememberLazyListState()
     val episodesRowState = rememberLazyListState()
     val seasonsRowState = rememberLazyListState()
@@ -65,6 +82,31 @@ fun DetailsScreen(
     var currentSeason by remember { mutableStateOf(if (isTv) lastWatched.first else 1) }
     var episodes by remember { mutableStateOf<List<TvEpisode>>(emptyList()) }
     var isLoadingEpisodes by remember { mutableStateOf(false) }
+    var episodesReloadTick by remember { mutableIntStateOf(0) }
+    var showRemoveConfirmDialog by remember { mutableStateOf(false) }
+
+    val targetEpisode = if (isTv) {
+        if (currentSeason == lastWatched.first) lastWatched.second else 1
+    } else {
+        0
+    }
+    val targetSeason = if (isTv) currentSeason else 0
+
+    var savedPos by remember(item.id, targetSeason, targetEpisode) {
+        mutableLongStateOf(PlaybackHistoryManager.getPlaybackPosition(context, item.id, targetSeason, targetEpisode))
+    }
+    var savedDur by remember(item.id, targetSeason, targetEpisode) {
+        mutableLongStateOf(PlaybackHistoryManager.getPlaybackDuration(context, item.id, targetSeason, targetEpisode))
+    }
+    var inContinueWatching by remember(item.id) {
+        mutableStateOf(PlaybackHistoryManager.isInContinueWatching(context, item.id))
+    }
+
+    val totalEpisodesInSeason: Int? = remember(episodes, tvDetails, currentSeason, isTv) {
+        if (!isTv) null
+        else episodes.size.takeIf { it > 0 }
+            ?: tvDetails?.seasons?.firstOrNull { it.seasonNumber == currentSeason }?.episodeCount?.takeIf { it > 0 }
+    }
 
     LaunchedEffect(item.id) {
         if (isTv) {
@@ -72,10 +114,10 @@ fun DetailsScreen(
             if (details != null) {
                 tvDetails = details
                 val availableSeasons = details.seasons.filter { it.seasonNumber > 0 }
-                if (availableSeasons.any { it.seasonNumber == lastWatched.first }) {
-                    currentSeason = lastWatched.first
+                currentSeason = if (availableSeasons.any { it.seasonNumber == lastWatched.first }) {
+                    lastWatched.first
                 } else {
-                    currentSeason = availableSeasons.firstOrNull()?.seasonNumber ?: 1
+                    availableSeasons.firstOrNull()?.seasonNumber ?: 1
                 }
             }
         } else if (item.mediaType.isNullOrBlank() && item.releaseDate.isNullOrBlank()) {
@@ -89,20 +131,18 @@ fun DetailsScreen(
                 isTv = true
                 tvDetails = details
                 val availableSeasons = details.seasons.filter { it.seasonNumber > 0 }
-                if (availableSeasons.any { it.seasonNumber == lastWatched.first }) {
-                    currentSeason = lastWatched.first
+                currentSeason = if (availableSeasons.any { it.seasonNumber == lastWatched.first }) {
+                    lastWatched.first
                 } else {
-                    currentSeason = availableSeasons.firstOrNull()?.seasonNumber ?: 1
+                    availableSeasons.firstOrNull()?.seasonNumber ?: 1
                 }
             }
         }
-        try {
-            playButtonFocusRequester.requestFocus()
-        } catch (_: Exception) {}
+        runCatching { playButtonFocusRequester.requestFocus() }
     }
 
-    // Sempre que trocar a temporada, busca os novos episódios e reseta a rolagem para o primeiro episódio
-    LaunchedEffect(item.id, currentSeason, isTv) {
+    // Sempre que trocar a temporada ou solicitar retry, busca os episódios
+    LaunchedEffect(item.id, currentSeason, isTv, episodesReloadTick) {
         if (isTv) {
             isLoadingEpisodes = true
             episodes = repository.getTvSeason(item.id, currentSeason)
@@ -111,12 +151,34 @@ fun DetailsScreen(
         }
     }
 
+    // Foco automático em "Cancelar" quando o modal de confirmação abre
+    LaunchedEffect(showRemoveConfirmDialog) {
+        if (showRemoveConfirmDialog) {
+            delay(50)
+            runCatching { cancelDialogFocusRequester.requestFocus() }
+        }
+    }
+
+    BackHandler(enabled = showRemoveConfirmDialog) {
+        showRemoveConfirmDialog = false
+        coroutineScope.launch {
+            delay(40)
+            val restored = runCatching {
+                removeHistoryFocusRequester.requestFocus()
+                true
+            }.getOrDefault(false)
+            if (!restored) {
+                runCatching { playButtonFocusRequester.requestFocus() }
+            }
+        }
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(NeoColors.Bg)
     ) {
-        // Fundo com Imagem Escurecida
+        // Fundo com Imagem Escurecida (puramente decorativo)
         val backdropRequest = remember(item.fullBackdropUrl) {
             ImageRequest.Builder(context)
                 .data(item.fullBackdropUrl)
@@ -125,7 +187,7 @@ fun DetailsScreen(
         }
         AsyncImage(
             model = backdropRequest,
-            contentDescription = item.displayTitle,
+            contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier
                 .fillMaxSize()
@@ -162,9 +224,16 @@ fun DetailsScreen(
                 )
         )
 
+        val defaultSeasonName = stringResource(R.string.details_season_default_name, 1)
+
         LazyColumn(
             state = detailsListState,
-            contentPadding = PaddingValues(start = NeoDimens.SafeH, end = NeoDimens.SafeH, top = 24.dp, bottom = 72.dp),
+            contentPadding = PaddingValues(
+                start = NeoDimens.SafeH,
+                end = NeoDimens.SafeH,
+                top = NeoDimens.SafeV,
+                bottom = 72.dp
+            ),
             modifier = Modifier.fillMaxSize()
         ) {
             // CABEÇALHO COM BOTÃO VOLTAR
@@ -174,7 +243,7 @@ fun DetailsScreen(
                     modifier = Modifier.padding(bottom = 22.dp)
                 ) {
                     NeoButton(
-                        text = "Voltar",
+                        text = stringResource(R.string.action_back),
                         onClick = onBackClicked,
                         variant = NeoButtonVariant.Secondary
                     )
@@ -198,7 +267,11 @@ fun DetailsScreen(
                     if (item.year.isNotBlank()) {
                         NeoBadge(text = item.year)
                     }
-                    NeoBadge(text = if (isTv) "Série" else "Filme")
+                    NeoBadge(
+                        text = stringResource(
+                            if (isTv) R.string.media_type_series else R.string.media_type_movie
+                        )
+                    )
                     if (item.voteAverage > 0) {
                         NeoRatingBar(voteAverage = item.voteAverage)
                     }
@@ -216,13 +289,13 @@ fun DetailsScreen(
 
                 NeoMetadataStripe {
                     Text(
-                        text = "Sinopse",
+                        text = stringResource(R.string.details_synopsis_label),
                         style = NeoType.Badge,
                         color = NeoColors.Accent
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = item.overview.ifBlank { "Nenhuma sinopse disponível." },
+                        text = item.overview.ifBlank { stringResource(R.string.details_no_synopsis) },
                         style = NeoType.Body,
                         color = NeoColors.TextSecondary,
                         modifier = Modifier.widthIn(max = 760.dp)
@@ -231,30 +304,28 @@ fun DetailsScreen(
 
                 Spacer(modifier = Modifier.height(24.dp))
 
-                // Progresso salvo no histórico (se houver)
-                val targetEpisode = if (isTv) {
-                    if (currentSeason == lastWatched.first) lastWatched.second else 1
-                } else {
-                    0
-                }
-                val targetSeason = if (isTv) currentSeason else 0
-                var savedPos by remember(item.id, targetSeason, targetEpisode) {
-                    mutableStateOf(PlaybackHistoryManager.getPlaybackPosition(context, item.id, targetSeason, targetEpisode))
-                }
-                var savedDur by remember(item.id, targetSeason, targetEpisode) {
-                    mutableStateOf(PlaybackHistoryManager.getPlaybackDuration(context, item.id, targetSeason, targetEpisode))
-                }
-                var inContinueWatching by remember(item.id) {
-                    mutableStateOf(PlaybackHistoryManager.isInContinueWatching(context, item.id))
-                }
                 val hasProgress = savedPos > 5000L
 
                 if (hasProgress) {
                     val progressRatio = if (savedDur > 0) (savedPos.toFloat() / savedDur.toFloat()).coerceIn(0f, 1f) else 0f
-                    val epLabel = if (isTv) " · T${currentSeason}E${targetEpisode}" else ""
+                    val resumeText = if (isTv) {
+                        stringResource(
+                            R.string.details_resume_series,
+                            currentSeason,
+                            targetEpisode,
+                            formatTime(savedPos),
+                            formatTime(savedDur)
+                        )
+                    } else {
+                        stringResource(
+                            R.string.details_resume_movie,
+                            formatTime(savedPos),
+                            formatTime(savedDur)
+                        )
+                    }
                     Column(modifier = Modifier.padding(bottom = 18.dp)) {
                         Text(
-                            text = "Retomar$epLabel · ${formatTime(savedPos)} / ${formatTime(savedDur)}",
+                            text = resumeText,
                             style = NeoType.Timecode,
                             color = NeoColors.Accent
                         )
@@ -264,7 +335,7 @@ fun DetailsScreen(
                                 .width(320.dp)
                                 .height(5.dp)
                                 .clip(RoundedCornerShape(50))
-                                .background(Color.White.copy(alpha = 0.2f))
+                                .background(NeoColors.Slate)
                         ) {
                             Box(
                                 modifier = Modifier
@@ -283,12 +354,12 @@ fun DetailsScreen(
                 ) {
                     NeoButton(
                         text = when {
-                            hasProgress -> "Continuar · ${formatTime(savedPos)}"
-                            isTv -> "Assistir série"
-                            else -> "Assistir agora"
+                            hasProgress -> stringResource(R.string.details_continue_at, formatTime(savedPos))
+                            isTv -> stringResource(R.string.home_watch_series)
+                            else -> stringResource(R.string.home_watch_now)
                         },
                         onClick = {
-                            onPlayVideo(targetSeason, targetEpisode, null)
+                            onPlayVideo(targetSeason, targetEpisode, null, false, totalEpisodesInSeason)
                         },
                         variant = NeoButtonVariant.Primary,
                         modifier = Modifier.focusRequester(playButtonFocusRequester)
@@ -296,13 +367,22 @@ fun DetailsScreen(
 
                     if (hasProgress) {
                         NeoButton(
-                            text = "Do início",
+                            text = stringResource(R.string.details_from_beginning),
                             onClick = {
-                                PlaybackHistoryManager.clearPlaybackPosition(context, item.id)
+                                if (isTv) {
+                                    PlaybackHistoryManager.clearEpisodePosition(
+                                        context,
+                                        item.id,
+                                        targetSeason,
+                                        targetEpisode
+                                    )
+                                } else {
+                                    PlaybackHistoryManager.clearPlaybackPosition(context, item.id)
+                                }
                                 savedPos = 0L
                                 savedDur = 0L
-                                inContinueWatching = false
-                                onPlayVideo(targetSeason, targetEpisode, null)
+                                inContinueWatching = PlaybackHistoryManager.isInContinueWatching(context, item.id)
+                                onPlayVideo(targetSeason, targetEpisode, null, true, totalEpisodesInSeason)
                             },
                             variant = NeoButtonVariant.Secondary
                         )
@@ -310,14 +390,12 @@ fun DetailsScreen(
 
                     if (inContinueWatching || hasProgress) {
                         NeoButton(
-                            text = "Remover do histórico",
+                            text = stringResource(R.string.details_remove_history),
                             onClick = {
-                                PlaybackHistoryManager.clearPlaybackPosition(context, item.id)
-                                savedPos = 0L
-                                savedDur = 0L
-                                inContinueWatching = false
+                                showRemoveConfirmDialog = true
                             },
-                            variant = NeoButtonVariant.Secondary
+                            variant = NeoButtonVariant.Secondary,
+                            modifier = Modifier.focusRequester(removeHistoryFocusRequester)
                         )
                     }
                 }
@@ -327,7 +405,8 @@ fun DetailsScreen(
 
             // SELETOR DE TEMPORADAS E EPISÓDIOS (PARA SÉRIES)
             if (isTv) {
-                val seasons = tvDetails?.seasons?.filter { it.seasonNumber > 0 } ?: listOf(TvSeasonInfo(seasonNumber = 1, name = "Temporada 1"))
+                val seasons = tvDetails?.seasons?.filter { it.seasonNumber > 0 }
+                    ?: listOf(TvSeasonInfo(seasonNumber = 1, name = defaultSeasonName))
 
                 item(key = "seasons_selector") {
                     Column(
@@ -337,7 +416,7 @@ fun DetailsScreen(
                             .padding(bottom = 24.dp)
                     ) {
                         Text(
-                            text = "Temporadas",
+                            text = stringResource(R.string.details_seasons_title),
                             style = NeoType.Section,
                             color = NeoColors.TextPrimary
                         )
@@ -345,13 +424,14 @@ fun DetailsScreen(
                         LazyRow(
                             state = seasonsRowState,
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            contentPadding = PaddingValues(start = 2.dp, end = 52.dp, top = 2.dp, bottom = 6.dp)
+                            contentPadding = PaddingValues(start = 6.dp, end = 52.dp, top = 6.dp, bottom = 8.dp)
                         ) {
                             itemsIndexed(seasons) { index, s ->
                                 val isSelected = (s.seasonNumber == currentSeason)
                                 NeoPillButton(
-                                    text = "Temp ${s.seasonNumber}",
+                                    text = stringResource(R.string.details_season_pill, s.seasonNumber),
                                     isSelected = isSelected,
+                                    role = Role.Tab,
                                     onClick = {
                                         if (currentSeason != s.seasonNumber) {
                                             currentSeason = s.seasonNumber
@@ -383,7 +463,7 @@ fun DetailsScreen(
                             .padding(bottom = 36.dp)
                     ) {
                         Text(
-                            text = "Episódios · Temporada $currentSeason",
+                            text = stringResource(R.string.details_episodes_title, currentSeason),
                             style = NeoType.Section,
                             color = NeoColors.TextPrimary
                         )
@@ -400,7 +480,9 @@ fun DetailsScreen(
                             }
                         } else if (episodes.isEmpty()) {
                             val emptyShape = RoundedCornerShape(NeoDimens.RadiusMd)
-                            Box(
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(emptyShape)
@@ -409,25 +491,41 @@ fun DetailsScreen(
                                     .padding(horizontal = 20.dp, vertical = 18.dp)
                             ) {
                                 Text(
-                                    text = "Episódios carregando ou indisponíveis.",
+                                    text = stringResource(R.string.details_episodes_error),
                                     style = NeoType.Body,
-                                    color = NeoColors.TextMuted
+                                    color = NeoColors.TextSecondary,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Spacer(modifier = Modifier.width(16.dp))
+                                NeoButton(
+                                    text = stringResource(R.string.action_retry),
+                                    onClick = { episodesReloadTick++ },
+                                    variant = NeoButtonVariant.Secondary
                                 )
                             }
                         } else {
                             LazyRow(
                                 state = episodesRowState,
                                 horizontalArrangement = Arrangement.spacedBy(14.dp),
-                                contentPadding = PaddingValues(start = 4.dp, end = 64.dp, top = 8.dp, bottom = 20.dp)
+                                contentPadding = PaddingValues(start = 8.dp, end = 64.dp, top = 12.dp, bottom = 20.dp)
                             ) {
                                 itemsIndexed(episodes, key = { _, ep -> ep.id }) { index, ep ->
+                                    val epName = ep.name.ifBlank {
+                                        stringResource(R.string.details_episode_default_name, ep.episodeNumber)
+                                    }
                                     NeoEpisodeCard(
                                         episodeNumber = ep.episodeNumber,
-                                        name = ep.name.ifBlank { "Episódio ${ep.episodeNumber}" },
+                                        name = epName,
                                         stillUrl = if (ep.fullStillUrl.isNotBlank()) ep.fullStillUrl else item.fullBackdropUrl,
                                         runtimeMinutes = ep.runtime,
                                         onClick = {
-                                            onPlayVideo(currentSeason, ep.episodeNumber, ep.name)
+                                            onPlayVideo(
+                                                currentSeason,
+                                                ep.episodeNumber,
+                                                ep.name,
+                                                false,
+                                                totalEpisodesInSeason
+                                            )
                                         },
                                         modifier = Modifier.onFocusChanged {
                                             if (it.isFocused) {
@@ -446,9 +544,81 @@ fun DetailsScreen(
                 }
             }
 
-            // Espaçamento equilibrado no rodapé para garantir que o foco no último item nunca encoste na borda inferior da TV
             item(key = "details_footer_breathing_space") {
                 Spacer(modifier = Modifier.height(84.dp))
+            }
+        }
+
+        // Modal de confirmação Obsidian Studio para "Remover do histórico"
+        if (showRemoveConfirmDialog) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(NeoColors.Bg.copy(alpha = 0.82f))
+            ) {
+                val modalShape = RoundedCornerShape(NeoDimens.RadiusLg)
+                Column(
+                    horizontalAlignment = Alignment.Start,
+                    modifier = Modifier
+                        .widthIn(min = 380.dp, max = 500.dp)
+                        .clip(modalShape)
+                        .background(NeoColors.Surface, modalShape)
+                        .border(NeoDimens.BorderRest, NeoColors.BorderInteractive, modalShape)
+                        .semantics { liveRegion = LiveRegionMode.Assertive }
+                        .padding(horizontal = 28.dp, vertical = 26.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.details_remove_dialog_title),
+                        style = NeoType.Section,
+                        color = NeoColors.TextPrimary
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = stringResource(R.string.details_remove_dialog_message),
+                        style = NeoType.Body,
+                        color = NeoColors.TextSecondary
+                    )
+                    Spacer(modifier = Modifier.height(24.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        NeoButton(
+                            text = stringResource(R.string.action_cancel),
+                            onClick = {
+                                showRemoveConfirmDialog = false
+                                coroutineScope.launch {
+                                    delay(40)
+                                    val restored = runCatching {
+                                        removeHistoryFocusRequester.requestFocus()
+                                        true
+                                    }.getOrDefault(false)
+                                    if (!restored) {
+                                        runCatching { playButtonFocusRequester.requestFocus() }
+                                    }
+                                }
+                            },
+                            variant = NeoButtonVariant.Secondary,
+                            modifier = Modifier.focusRequester(cancelDialogFocusRequester)
+                        )
+                        NeoButton(
+                            text = stringResource(R.string.action_remove),
+                            onClick = {
+                                PlaybackHistoryManager.clearPlaybackPosition(context, item.id)
+                                savedPos = 0L
+                                savedDur = 0L
+                                inContinueWatching = false
+                                showRemoveConfirmDialog = false
+                                coroutineScope.launch {
+                                    delay(40)
+                                    runCatching { playButtonFocusRequester.requestFocus() }
+                                }
+                            },
+                            variant = NeoButtonVariant.Destructive
+                        )
+                    }
+                }
             }
         }
     }
@@ -460,8 +630,8 @@ private fun formatTime(ms: Long): String {
     val minutes = (totalSeconds % 3600) / 60
     val seconds = totalSeconds % 60
     return if (hours > 0) {
-        String.format("%02d:%02d:%02d", hours, minutes, seconds)
+        String.format(Locale.US, "%02d:%02d:%02d", hours, minutes, seconds)
     } else {
-        String.format("%02d:%02d", minutes, seconds)
+        String.format(Locale.US, "%02d:%02d", minutes, seconds)
     }
 }

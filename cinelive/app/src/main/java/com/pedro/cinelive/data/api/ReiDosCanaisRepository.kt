@@ -82,6 +82,12 @@ class ReiDosCanaisRepository(
             "espnextra" to "http://45.162.64.114/ESPN_EXTRA/index.m3u8"
         )
 
+        internal fun normalizeCategoryName(raw: String?, fallback: String = "Variedades"): String {
+            val trimmed = raw?.trim()
+            if (trimmed.isNullOrEmpty()) return fallback
+            return if (trimmed.equals("Realitys", ignoreCase = true)) "Reality Shows" else trimmed
+        }
+
         internal fun sortAndFilterSportsEvents(events: List<SportsEvent>): List<SportsEvent> {
             return events
                 .filter { !it.isFinished && it.embeds.isNotEmpty() }
@@ -217,10 +223,14 @@ class ReiDosCanaisRepository(
             }
         }
 
-        // Adiciona categorias complementares exclusivas (Realitys, etc.)
+        // Normaliza categorias recebidas e adiciona categorias complementares exclusivas (Reality Shows, etc.)
+        val normalizedBase = baseCategories.map { it.copy(name = normalizeCategoryName(it.name, it.name)) }
+        baseCategories.clear()
+        baseCategories.addAll(normalizedBase)
+
         val knownNames = baseCategories.map { it.name.lowercase() }.toSet()
         var nextId = 100
-        val extraCategories = listOf("Realitys", "Séries", "Variedades")
+        val extraCategories = listOf("Reality Shows", "Séries", "Variedades")
         for (extra in extraCategories) {
             if (!knownNames.contains(extra.lowercase())) {
                 baseCategories.add(CategoryItem(id = nextId++, name = extra))
@@ -297,10 +307,10 @@ class ReiDosCanaisRepository(
                             name = ch.name,
                             description = ch.description,
                             logoUrl = ch.logoUrl,
-                            category = ch.category ?: "Variedades",
+                            category = normalizeCategoryName(ch.category),
                             embeds = listOf(
                                 ChannelEmbed(
-                                    provider = "Rei dos Embeds",
+                                    provider = "Servidor Alternativo",
                                     quality = "HD",
                                     embedUrl = ch.embedUrl ?: "https://v1.rdembed.lat/${ch.id}"
                                 )
@@ -366,10 +376,10 @@ class ReiDosCanaisRepository(
                     name = ch.name,
                     description = ch.description,
                     logoUrl = ch.logoUrl,
-                    category = ch.category ?: "Variedades",
+                    category = normalizeCategoryName(ch.category),
                     embeds = listOf(
                         ChannelEmbed(
-                            provider = "Rei dos Embeds",
+                            provider = "Servidor Alternativo",
                             quality = "HD",
                             embedUrl = ch.embedUrl ?: "https://v1.rdembed.lat/${ch.id}"
                         )

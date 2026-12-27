@@ -13,33 +13,75 @@
         android:fillColor="#141820"
         android:strokeColor="#252C3A"
         android:strokeWidth="2"
-        android:pathData="M28,16h264c7.73,0 14,6.27 14,14v120c0,7.73 -6.27,14 -14,14h-264c-7.73,0 -14,-6.27 -14,-14v-120c0,-7.73 6.27,-14 14,-14z" />
-    <!-- Subtle sky blue studio accent stripe on left -->
+        android:pathData="M24,14h272c7.73,0 14,6.27 14,14v124c0,7.73 -6.27,14 -14,14h-272c-7.73,0 -14,-6.27 -14,-14v-124c0,-7.73 6.27,-14 14,-14z" />
+    <!-- Sky blue studio accent stripe on left (inside 24dp safe zone) -->
     <path
         android:fillColor="#38BDF8"
-        android:pathData="M34,42c1.66,0 3,1.34 3,3v90c0,1.66 -1.34,3 -3,3s-3,-1.34 -3,-3v-90c0,-1.66 1.34,-3 3,-3z" />
+        android:pathData="M28,44c1.66,0 3,1.34 3,3v86c0,1.66 -1.34,3 -3,3s-3,-1.34 -3,-3v-86c0,-1.66 1.34,-3 3,-3z" />
     <!-- Elevated slate emblem container -->
     <path
         android:fillColor="#1E2430"
         android:strokeColor="#252C3A"
         android:strokeWidth="1.5"
-        android:pathData="M116,90m-42,0a42,42 0,1 1,84 0a42,42 0,1 1,-84 0" />
+        android:pathData="M78,90m-30,0a30,30 0,1 1,60 0a30,30 0,1 1,-60 0" />
     <!-- Crisp pearl white play triangle -->
     <path
         android:fillColor="#F5F7FA"
-        android:pathData="M104,70.5c0,-2.35 2.58,-3.78 4.58,-2.54l30.8,19.5c1.85,1.17 1.85,3.91 0,5.08l-30.8,19.5c-2,1.24 -4.58,-0.19 -4.58,-2.54z" />
-    <!-- Studio brand accent dot -->
+        android:pathData="M69,75.8c0,-1.85 2.02,-2.98 3.6,-2l23.6,14.2c1.5,0.9 1.5,3.1 0,4l-23.6,14.2c-1.58,0.98 -3.6,-0.15 -3.6,-2z" />
+
+    <!-- Legible geometric wordmark: CINE (Pearl White) -->
+    <!-- C -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#F5F7FA"
+        android:strokeWidth="6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M148,70 C145,65 140,63 134,64 C128,66 125,72 125,81 C125,90 128,96 134,98 C140,99 145,97 148,92" />
+    <!-- I -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#F5F7FA"
+        android:strokeWidth="6"
+        android:strokeLineCap="round"
+        android:pathData="M161,64 L161,98" />
+    <!-- N -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#F5F7FA"
+        android:strokeWidth="6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M174,98 L174,64 L196,98 L196,64" />
+    <!-- E -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#F5F7FA"
+        android:strokeWidth="6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M228,64 L209,64 L209,98 L228,98 M209,81 L224,81" />
+
+    <!-- Legible geometric wordmark: TV (Sky Blue Accent) -->
+    <!-- T -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#38BDF8"
+        android:strokeWidth="6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M238,64 L260,64 M249,64 L249,98" />
+    <!-- V -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#38BDF8"
+        android:strokeWidth="6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M268,64 L278,98 L288,64" />
+
+    <!-- Clean accent underline beneath TV -->
     <path
         android:fillColor="#38BDF8"
-        android:pathData="M192,76m-6,0a6,6 0,1 1,12 0a6,6 0,1 1,-12 0" />
-    <!-- Minimalist wordmark bars (Obsidian Studio TV aesthetic) -->
-    <path
-        android:fillColor="#F5F7FA"
-        android:pathData="M210,70h68c3.31,0 6,2.69 6,6s-2.69,6 -6,6h-68c-3.31,0 -6,-2.69 -6,-6s2.69,-6 6,-6z" />
-    <path
-        android:fillColor="#A6B0C3"
-        android:pathData="M188,96h62c2.76,0 5,2.24 5,5s-2.24,5 -5,5h-62c-2.76,0 -5,-2.24 -5,-5s2.24,-5 5,-5z" />
-    <path
-        android:fillColor="#38BDF8"
-        android:pathData="M188,116h34c2.21,0 4,1.79 4,4s-1.79,4 -4,4h-34c-2.21,0 -4,-1.79 -4,-4s1.79,-4 4,-4z" />
+        android:pathData="M240,111h46c1.66,0 3,1.34 3,3s-1.34,3 -3,3h-46c-1.66,0 -3,-1.34 -3,-3s1.34,-3 3,-3z" />
 </vector>

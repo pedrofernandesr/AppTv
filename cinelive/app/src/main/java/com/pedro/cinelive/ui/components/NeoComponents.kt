@@ -26,21 +26,148 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.pedro.cinelive.R
 import com.pedro.cinelive.data.epg.DynamicEpgProvider
 import com.pedro.cinelive.data.model.CategoryItem
 import com.pedro.cinelive.data.model.ChannelItem
 import com.pedro.cinelive.data.model.SportsEvent
+import com.pedro.cinelive.ui.theme.LocalReducedMotion
 import com.pedro.cinelive.ui.theme.NeoColors
 import com.pedro.cinelive.ui.theme.NeoDimens
 import com.pedro.cinelive.ui.theme.NeoMotion
 import com.pedro.cinelive.ui.theme.NeoType
+import kotlinx.coroutines.delay
+
+private val StudioLogoBg = Color(0xFFCBD5E1)
+private val StudioLogoBorder = Color(0xFF94A3B8)
+
+enum class NeoButtonVariant {
+    Primary,
+    Secondary
+}
+
+/**
+ * Botão pílula reutilizável alinhado ao Obsidian Studio (WCAG AA + foco D-Pad + movimento reduzido).
+ */
+@Composable
+fun NeoButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    variant: NeoButtonVariant = NeoButtonVariant.Primary,
+    isSelected: Boolean = false
+) {
+    var isFocused by remember { mutableStateOf(false) }
+    val reducedMotion = LocalReducedMotion.current
+    val scale by animateFloatAsState(
+        targetValue = if (isFocused && !reducedMotion) NeoMotion.ButtonScale else 1f,
+        animationSpec = tween(NeoMotion.FocusMs),
+        label = "neoButtonScale"
+    )
+    val shape = RoundedCornerShape(50)
+
+    val bg = when {
+        isFocused -> NeoColors.FocusRing
+        variant == NeoButtonVariant.Primary -> NeoColors.Accent
+        isSelected -> NeoColors.AccentSoft
+        else -> NeoColors.SurfaceElevated.copy(alpha = 0.92f)
+    }
+    val textColor = when {
+        isFocused -> NeoColors.OnFocus
+        variant == NeoButtonVariant.Primary -> NeoColors.OnAccent
+        isSelected -> NeoColors.Accent
+        else -> NeoColors.TextPrimary
+    }
+    val borderColor = when {
+        isFocused -> Color.Transparent
+        variant == NeoButtonVariant.Primary -> Color.Transparent
+        isSelected -> NeoColors.Accent
+        else -> NeoColors.BorderInteractive
+    }
+    val borderWidth = when {
+        isFocused || variant == NeoButtonVariant.Primary -> 0.dp
+        isSelected -> 1.5.dp
+        else -> NeoDimens.BorderRest
+    }
+
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .height(NeoDimens.ButtonH)
+            .zIndex(if (isFocused) 2f else 0f)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(shape)
+            .background(bg, shape)
+            .then(
+                if (borderWidth > 0.dp) {
+                    Modifier.border(width = borderWidth, color = borderColor, shape = shape)
+                } else Modifier
+            )
+            .semantics(mergeDescendants = true) {
+                selected = isSelected
+            }
+            .onFocusChanged { isFocused = it.isFocused }
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 22.dp)
+    ) {
+        Text(
+            text = text,
+            style = if (!isFocused && variant == NeoButtonVariant.Primary) {
+                NeoType.Button.copy(fontWeight = FontWeight.Bold)
+            } else {
+                NeoType.Button
+            },
+            color = textColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+/**
+ * Cartão de estado vazio estilizado no Obsidian Studio.
+ */
+@Composable
+fun NeoEmptyStateCard(
+    message: String,
+    modifier: Modifier = Modifier
+) {
+    val shape = RoundedCornerShape(NeoDimens.RadiusMd)
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(NeoColors.Surface, shape)
+            .border(NeoDimens.BorderRest, NeoColors.BorderRest, shape)
+            .padding(horizontal = 24.dp, vertical = 28.dp)
+    ) {
+        Text(
+            text = message,
+            style = NeoType.Body,
+            color = NeoColors.TextSecondary,
+            textAlign = TextAlign.Center
+        )
+    }
+}
 
 @Composable
 fun NeoCard(
@@ -50,9 +177,10 @@ fun NeoCard(
     content: @Composable BoxScope.() -> Unit
 ) {
     var isFocused by remember { mutableStateOf(false) }
+    val reducedMotion = LocalReducedMotion.current
     val shape = RoundedCornerShape(NeoDimens.RadiusMd)
     val scale by animateFloatAsState(
-        targetValue = if (isFocused) NeoMotion.ButtonScale else 1f,
+        targetValue = if (isFocused && !reducedMotion) NeoMotion.ButtonScale else 1f,
         animationSpec = tween(NeoMotion.FocusMs),
         label = "neoCardScale"
     )
@@ -83,8 +211,11 @@ fun NeoCard(
             .clip(shape)
             .background(bgColor, shape)
             .border(width = borderWidth, color = borderColor, shape = shape)
+            .semantics(mergeDescendants = true) {
+                selected = isSelected
+            }
             .onFocusChanged { isFocused = it.isFocused }
-            .clickable(onClick = onClick),
+            .clickable(role = Role.Button, onClick = onClick),
         content = content
     )
 }
@@ -117,15 +248,15 @@ fun NeoChannelCard(
                 .fillMaxSize()
                 .padding(horizontal = 12.dp, vertical = 8.dp)
         ) {
-            // Logotipo do canal em tile arredondado neutro de alta legibilidade
+            // Logotipo do canal em tile cinza-estúdio equilibrado (menor ofuscamento em sala escura)
             Box(
                 modifier = Modifier
                     .size(58.dp, 46.dp)
                     .clip(logoShape)
-                    .background(Color(0xFFF1F5F9), logoShape)
+                    .background(StudioLogoBg, logoShape)
                     .border(
                         width = 1.dp,
-                        color = if (isFocused) NeoColors.FocusRing.copy(alpha = 0.6f) else Color(0xFFCBD5E1),
+                        color = if (isFocused) NeoColors.FocusRing.copy(alpha = 0.7f) else StudioLogoBorder,
                         shape = logoShape
                     )
                     .padding(5.dp),
@@ -141,7 +272,7 @@ fun NeoChannelCard(
                     }
                     AsyncImage(
                         model = logoRequest,
-                        contentDescription = channel.name,
+                        contentDescription = null,
                         contentScale = ContentScale.Fit,
                         modifier = Modifier.fillMaxSize()
                     )
@@ -175,11 +306,11 @@ fun NeoChannelCard(
                         Box(
                             modifier = Modifier
                                 .clip(pillShape)
-                                .background(NeoColors.Red, pillShape)
+                                .background(NeoColors.RedBadge, pillShape)
                                 .padding(horizontal = 8.dp, vertical = 2.dp)
                         ) {
                             Text(
-                                text = "NO AR",
+                                text = stringResource(R.string.badge_on_air),
                                 style = NeoType.Badge.copy(
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.Bold,
@@ -216,9 +347,10 @@ fun NeoCategoryChip(
     modifier: Modifier = Modifier
 ) {
     var isFocused by remember { mutableStateOf(false) }
+    val reducedMotion = LocalReducedMotion.current
     val chipShape = RoundedCornerShape(50)
     val scale by animateFloatAsState(
-        targetValue = if (isFocused) NeoMotion.ButtonScale else 1f,
+        targetValue = if (isFocused && !reducedMotion) NeoMotion.ButtonScale else 1f,
         animationSpec = tween(NeoMotion.FocusMs),
         label = "neoChipScale"
     )
@@ -241,7 +373,7 @@ fun NeoCategoryChip(
     val borderColor = when {
         isFocused -> NeoColors.FocusRing
         isSelected -> NeoColors.Accent
-        else -> NeoColors.BorderRest
+        else -> NeoColors.BorderInteractive
     }
 
     Box(
@@ -252,20 +384,39 @@ fun NeoCategoryChip(
                 scaleX = scale
                 scaleY = scale
             }
-            .height(38.dp)
+            .height(NeoDimens.MinTouchTarget)
             .clip(chipShape)
             .background(bg, chipShape)
             .border(width = borderWidth, color = borderColor, shape = chipShape)
+            .semantics(mergeDescendants = true) {
+                selected = isSelected
+            }
             .onFocusChanged { isFocused = it.isFocused }
-            .clickable(onClick = onClick)
+            .clickable(role = Role.Tab, onClick = onClick)
             .padding(horizontal = 16.dp)
     ) {
-        Text(
-            text = text,
-            style = NeoType.Badge,
-            color = textColor,
-            maxLines = 1
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            if (isSelected) {
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(
+                            color = if (isFocused) NeoColors.OnFocus else NeoColors.Accent,
+                            shape = CircleShape
+                        )
+                )
+            }
+            Text(
+                text = text,
+                style = NeoType.Badge,
+                color = textColor,
+                maxLines = 1
+            )
+        }
     }
 }
 
@@ -282,9 +433,10 @@ fun NeoEpgBanner(
     val logoShape = RoundedCornerShape(12.dp)
     val pillShape = RoundedCornerShape(50)
 
-    Box(
+    Column(
         modifier = modifier
             .fillMaxWidth()
+            .semantics { liveRegion = LiveRegionMode.Polite }
             .clip(bannerShape)
             .background(NeoColors.Surface.copy(alpha = 0.94f), bannerShape)
             .border(NeoDimens.BorderRest, NeoColors.BorderRest, bannerShape)
@@ -294,14 +446,14 @@ fun NeoEpgBanner(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth()
         ) {
-            // Logotipo em moldura clara neutra para contraste consistente
+            // Logotipo em moldura equilibrada para contraste consistente
             if (!channel.logoUrl.isNullOrEmpty()) {
                 Box(
                     modifier = Modifier
                         .size(72.dp, 54.dp)
                         .clip(logoShape)
-                        .background(Color(0xFFF1F5F9), logoShape)
-                        .border(1.dp, Color(0xFFCBD5E1), logoShape)
+                        .background(StudioLogoBg, logoShape)
+                        .border(1.dp, StudioLogoBorder, logoShape)
                         .padding(6.dp),
                     contentAlignment = Alignment.Center
                 ) {
@@ -314,7 +466,7 @@ fun NeoEpgBanner(
                     }
                     AsyncImage(
                         model = logoRequest,
-                        contentDescription = channel.name,
+                        contentDescription = null,
                         contentScale = ContentScale.Fit,
                         modifier = Modifier.fillMaxSize()
                     )
@@ -328,15 +480,15 @@ fun NeoEpgBanner(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    // Pill AO VIVO
+                    // Pill AO VIVO (WCAG AA 5.52:1)
                     Box(
                         modifier = Modifier
                             .clip(pillShape)
-                            .background(NeoColors.Red, pillShape)
+                            .background(NeoColors.RedBadge, pillShape)
                             .padding(horizontal = 10.dp, vertical = 3.dp)
                     ) {
                         Text(
-                            text = "AO VIVO",
+                            text = stringResource(R.string.badge_live),
                             style = NeoType.Badge.copy(
                                 color = Color.White,
                                 fontWeight = FontWeight.Bold
@@ -403,7 +555,7 @@ fun NeoEpgBanner(
                         " (${activeEpg.nextFormattedTime})"
                     } else ""
                     Text(
-                        text = "A seguir · ${activeEpg.nextTitle}$nextSuffix",
+                        text = stringResource(R.string.epg_up_next, "${activeEpg.nextTitle}$nextSuffix"),
                         style = NeoType.EpgTime,
                         color = NeoColors.TextMuted,
                         maxLines = 1,
@@ -413,10 +565,21 @@ fun NeoEpgBanner(
 
                 if (channel.embeds.size > 1) {
                     val activeEmbed = channel.embeds.getOrNull(embedIndex)
-                    val providerLabel = activeEmbed?.provider?.takeIf { it.isNotBlank() } ?: "Principal"
+                    val rawProvider = activeEmbed?.provider?.trim().orEmpty()
+                    val providerLabel = when {
+                        rawProvider.isBlank() -> stringResource(R.string.epg_provider_primary)
+                        rawProvider.equals("Rei dos Embeds", ignoreCase = true) ->
+                            stringResource(R.string.epg_provider_alternative)
+                        else -> rawProvider
+                    }
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "Sinal ${embedIndex + 1}/${channel.embeds.size} · $providerLabel",
+                        text = stringResource(
+                            R.string.epg_signal_info,
+                            embedIndex + 1,
+                            channel.embeds.size,
+                            providerLabel
+                        ),
                         style = NeoType.Badge,
                         color = NeoColors.Accent,
                         maxLines = 1,
@@ -425,6 +588,23 @@ fun NeoEpgBanner(
                 }
             }
         }
+
+        // Dicas descobríveis de atalhos do controle remoto
+        Spacer(modifier = Modifier.height(10.dp))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(NeoColors.BorderRest)
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = stringResource(R.string.hint_epg_controls),
+            style = NeoType.EpgTime,
+            color = NeoColors.TextSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
@@ -463,12 +643,13 @@ fun NeoCatalogCard(
     modifier: Modifier = Modifier
 ) {
     var isFocused by remember { mutableStateOf(false) }
+    val reducedMotion = LocalReducedMotion.current
     val cardShape = RoundedCornerShape(NeoDimens.RadiusMd)
     val logoShape = RoundedCornerShape(NeoDimens.RadiusSm)
     val pillShape = RoundedCornerShape(50)
 
     val scale by animateFloatAsState(
-        targetValue = if (isFocused) NeoMotion.CardScale else 1f,
+        targetValue = if (isFocused && !reducedMotion) NeoMotion.CardScale else 1f,
         animationSpec = tween(NeoMotion.FocusMs),
         label = "neoCatalogCardScale"
     )
@@ -499,81 +680,99 @@ fun NeoCatalogCard(
             .clip(cardShape)
             .background(bgColor, cardShape)
             .border(width = borderWidth, color = borderColor, shape = cardShape)
+            .semantics(mergeDescendants = true) {
+                selected = isCurrent
+            }
             .onFocusChanged { isFocused = it.isFocused }
-            .clickable(onClick = onClick)
+            .clickable(role = Role.Button, onClick = onClick)
             .padding(10.dp)
     ) {
         Column(
             modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            // Área superior: Logo e Pills de status
+            // Área superior: Logo e Pills de status sem colisão
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(82.dp)
                     .clip(logoShape)
-                    .background(Color(0xFFF1F5F9), logoShape)
-                    .border(1.dp, Color(0xFFCBD5E1), logoShape)
-                    .padding(6.dp),
+                    .background(StudioLogoBg, logoShape)
+                    .border(1.dp, StudioLogoBorder, logoShape),
                 contentAlignment = Alignment.Center
             ) {
-                if (!channel.logoUrl.isNullOrEmpty()) {
-                    val context = LocalContext.current
-                    val logoRequest = remember(channel.logoUrl) {
-                        ImageRequest.Builder(context)
-                            .data(channel.logoUrl)
-                            .size(220, 120)
-                            .build()
-                    }
-                    AsyncImage(
-                        model = logoRequest,
-                        contentDescription = channel.name,
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                } else {
-                    Text(
-                        text = channel.name.take(4).uppercase(),
-                        style = NeoType.Section.copy(fontSize = 18.sp),
-                        color = Color(0xFF0F172A)
-                    )
-                }
-
-                // Pill Categoria
                 Box(
                     modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .clip(pillShape)
-                        .background(NeoColors.Bg.copy(alpha = 0.86f), pillShape)
-                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                        .fillMaxSize()
+                        .padding(start = 8.dp, end = 8.dp, top = 26.dp, bottom = 6.dp),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = channel.category?.takeIf { it.isNotBlank() } ?: "Canal",
-                        style = NeoType.Badge.copy(color = NeoColors.Accent, fontSize = 14.sp),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    if (!channel.logoUrl.isNullOrEmpty()) {
+                        val context = LocalContext.current
+                        val logoRequest = remember(channel.logoUrl) {
+                            ImageRequest.Builder(context)
+                                .data(channel.logoUrl)
+                                .size(220, 120)
+                                .build()
+                        }
+                        AsyncImage(
+                            model = logoRequest,
+                            contentDescription = null,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        Text(
+                            text = channel.name.take(4).uppercase(),
+                            style = NeoType.Section.copy(fontSize = 18.sp),
+                            color = Color(0xFF0F172A)
+                        )
+                    }
                 }
 
-                // Pill NO AR
-                if (isCurrent) {
+                // Linha de badges no topo com espaço garantido e truncamento seguro (sem colisão)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .align(Alignment.TopStart)
+                        .padding(6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Box(
                         modifier = Modifier
-                            .align(Alignment.TopEnd)
+                            .weight(1f, fill = false)
                             .clip(pillShape)
-                            .background(NeoColors.Red, pillShape)
+                            .background(NeoColors.Bg.copy(alpha = 0.88f), pillShape)
                             .padding(horizontal = 8.dp, vertical = 2.dp)
                     ) {
                         Text(
-                            text = "NO AR",
-                            style = NeoType.Badge.copy(
-                                color = Color.White,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold
-                            ),
-                            maxLines = 1
+                            text = channel.category?.takeIf { it.isNotBlank() }
+                                ?: stringResource(R.string.fallback_category_channel),
+                            style = NeoType.Badge.copy(color = NeoColors.Accent, fontSize = 14.sp),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
+                    }
+
+                    if (isCurrent) {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Box(
+                            modifier = Modifier
+                                .clip(pillShape)
+                                .background(NeoColors.RedBadge, pillShape)
+                                .padding(horizontal = 8.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.badge_on_air),
+                                style = NeoType.Badge.copy(
+                                    color = Color.White,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
             }
@@ -650,13 +849,13 @@ fun NeoSportsDrawerCard(
                     }
                     AsyncImage(
                         model = req,
-                        contentDescription = event.title,
+                        contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
                     )
                 } else {
                     Text(
-                        text = "ESP",
+                        text = stringResource(R.string.fallback_sports_short),
                         style = NeoType.Badge,
                         color = NeoColors.Accent
                     )
@@ -674,18 +873,18 @@ fun NeoSportsDrawerCard(
                         modifier = Modifier
                             .clip(pillShape)
                             .background(
-                                color = if (event.isLive) NeoColors.Red else NeoColors.AccentSoft,
+                                color = if (event.isLive) NeoColors.RedBadge else NeoColors.AccentSoft,
                                 shape = pillShape
                             )
                             .border(
                                 width = 1.dp,
-                                color = if (event.isLive) NeoColors.Red else NeoColors.Accent,
+                                color = if (event.isLive) NeoColors.RedBadge else NeoColors.Accent,
                                 shape = pillShape
                             )
                             .padding(horizontal = 8.dp, vertical = 1.dp)
                     ) {
                         Text(
-                            text = if (event.isLive) "AO VIVO" else event.formattedStartHour(),
+                            text = if (event.isLive) stringResource(R.string.badge_live) else event.formattedStartHour(),
                             style = NeoType.Badge.copy(
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold
@@ -696,7 +895,7 @@ fun NeoSportsDrawerCard(
                     }
                     if (event.embeds.size > 1) {
                         Text(
-                            text = "${event.embeds.size} sinais",
+                            text = pluralStringResource(R.plurals.signals_count, event.embeds.size, event.embeds.size),
                             style = NeoType.EpgTime,
                             color = if (isFocused) NeoColors.Accent else NeoColors.TextMuted,
                             maxLines = 1
@@ -706,14 +905,14 @@ fun NeoSportsDrawerCard(
 
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = event.title ?: "Evento Esportivo",
+                    text = event.title ?: stringResource(R.string.fallback_sports_event),
                     style = NeoType.CardTitle.copy(fontSize = 15.sp, lineHeight = 19.sp),
                     color = NeoColors.TextPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = event.competition ?: event.category ?: "Esportes",
+                    text = event.competition ?: event.category ?: stringResource(R.string.fallback_sports_category),
                     style = NeoType.EpgTime,
                     color = if (isFocused) NeoColors.Accent else NeoColors.TextSecondary,
                     maxLines = 1,
@@ -732,12 +931,13 @@ fun NeoSportsCatalogCard(
     modifier: Modifier = Modifier
 ) {
     var isFocused by remember { mutableStateOf(false) }
+    val reducedMotion = LocalReducedMotion.current
     val cardShape = RoundedCornerShape(NeoDimens.RadiusMd)
     val thumbShape = RoundedCornerShape(NeoDimens.RadiusSm)
     val pillShape = RoundedCornerShape(50)
 
     val scale by animateFloatAsState(
-        targetValue = if (isFocused) NeoMotion.CardScale else 1f,
+        targetValue = if (isFocused && !reducedMotion) NeoMotion.CardScale else 1f,
         animationSpec = tween(NeoMotion.FocusMs),
         label = "neoSportsCatalogCardScale"
     )
@@ -768,8 +968,11 @@ fun NeoSportsCatalogCard(
             .clip(cardShape)
             .background(bgColor, cardShape)
             .border(width = borderWidth, color = borderColor, shape = cardShape)
+            .semantics(mergeDescendants = true) {
+                selected = isCurrent
+            }
             .onFocusChanged { isFocused = it.isFocused }
-            .clickable(onClick = onClick)
+            .clickable(role = Role.Button, onClick = onClick)
             .padding(10.dp)
     ) {
         Column(
@@ -796,55 +999,61 @@ fun NeoSportsCatalogCard(
                     }
                     AsyncImage(
                         model = req,
-                        contentDescription = event.title,
+                        contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
                     )
                 } else {
                     Text(
-                        text = event.category ?: "Esporte",
+                        text = event.category ?: stringResource(R.string.fallback_sports_category),
                         style = NeoType.Badge,
                         color = NeoColors.Accent
                     )
                 }
 
-                Box(
+                Row(
                     modifier = Modifier
+                        .fillMaxWidth()
                         .align(Alignment.TopStart)
-                        .padding(6.dp)
-                        .clip(pillShape)
-                        .background(
-                            color = if (event.isLive) NeoColors.Red else NeoColors.Bg.copy(alpha = 0.86f),
-                            shape = pillShape
-                        )
-                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                        .padding(6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = if (event.isLive) "AO VIVO" else event.formattedStartHour(),
-                        style = NeoType.Badge.copy(
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold
-                        ),
-                        color = if (event.isLive) Color.White else NeoColors.Accent,
-                        maxLines = 1
-                    )
-                }
-
-                if (event.embeds.size > 1) {
                     Box(
                         modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(6.dp)
                             .clip(pillShape)
-                            .background(NeoColors.Bg.copy(alpha = 0.86f), pillShape)
+                            .background(
+                                color = if (event.isLive) NeoColors.RedBadge else NeoColors.Bg.copy(alpha = 0.88f),
+                                shape = pillShape
+                            )
                             .padding(horizontal = 8.dp, vertical = 2.dp)
                     ) {
                         Text(
-                            text = "${event.embeds.size} sinais",
-                            style = NeoType.Badge.copy(fontSize = 14.sp),
-                            color = NeoColors.TextPrimary,
+                            text = if (event.isLive) stringResource(R.string.badge_live) else event.formattedStartHour(),
+                            style = NeoType.Badge.copy(
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = if (event.isLive) Color.White else NeoColors.Accent,
                             maxLines = 1
                         )
+                    }
+
+                    if (event.embeds.size > 1) {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Box(
+                            modifier = Modifier
+                                .clip(pillShape)
+                                .background(NeoColors.Bg.copy(alpha = 0.88f), pillShape)
+                                .padding(horizontal = 8.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = pluralStringResource(R.plurals.signals_count, event.embeds.size, event.embeds.size),
+                                style = NeoType.Badge.copy(fontSize = 14.sp),
+                                color = NeoColors.TextPrimary,
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
             }
@@ -852,7 +1061,7 @@ fun NeoSportsCatalogCard(
             Spacer(modifier = Modifier.height(6.dp))
 
             Text(
-                text = event.title ?: "Evento Esportivo",
+                text = event.title ?: stringResource(R.string.fallback_sports_event),
                 style = NeoType.CardTitle.copy(fontSize = 15.sp, lineHeight = 19.sp),
                 color = if (isFocused) NeoColors.Accent else NeoColors.TextPrimary,
                 maxLines = 2,
@@ -860,7 +1069,7 @@ fun NeoSportsCatalogCard(
             )
 
             Text(
-                text = event.competition ?: event.category ?: "Esportes",
+                text = event.competition ?: event.category ?: stringResource(R.string.fallback_sports_category),
                 style = NeoType.EpgTime,
                 color = if (isFocused) NeoColors.TextPrimary else NeoColors.TextSecondary,
                 maxLines = 1,
@@ -889,19 +1098,24 @@ fun NeoCatalogGridOverlay(
     isSportsSelected: Boolean = false
 ) {
     val gridFirstCardFocusRequester = remember { FocusRequester() }
-    var isCloseFocused by remember { mutableStateOf(false) }
-    val closeShape = RoundedCornerShape(50)
-    val closeScale by animateFloatAsState(
-        targetValue = if (isCloseFocused) NeoMotion.ButtonScale else 1f,
-        animationSpec = tween(NeoMotion.FocusMs),
-        label = "catalogCloseScale"
-    )
+    val closeFocusRequester = remember { FocusRequester() }
+    val selectedCategoryIndex = remember(categories, selectedCategory) {
+        categories.indexOfFirst { it.id == selectedCategory?.id }.coerceAtLeast(0)
+    }
+
+    LaunchedEffect(Unit) {
+        val target = firstFocusRequester ?: closeFocusRequester
+        for (attempt in 1..4) {
+            if (attempt > 1) delay(30L * attempt)
+            if (runCatching { target.requestFocus() }.isSuccess) break
+        }
+    }
 
     Column(
         modifier = modifier
             .fillMaxSize()
             .background(NeoColors.Bg.copy(alpha = 0.96f))
-            .padding(horizontal = 32.dp, vertical = 22.dp)
+            .padding(horizontal = NeoDimens.SafeH, vertical = NeoDimens.SafeV)
     ) {
         // Cabeçalho da Grade em linha única
         Row(
@@ -920,9 +1134,15 @@ fun NeoCatalogGridOverlay(
                         .background(NeoColors.Accent, CircleShape)
                 )
                 val headerLabel = if (isSportsSelected) {
-                    "Esportes · ${sportsEvents.size} eventos"
+                    stringResource(
+                        R.string.catalog_title_sports,
+                        pluralStringResource(R.plurals.events_count, sportsEvents.size, sportsEvents.size)
+                    )
                 } else {
-                    "CineLive · ${channels.size} canais"
+                    stringResource(
+                        R.string.catalog_title_channels,
+                        pluralStringResource(R.plurals.channels_count, channels.size, channels.size)
+                    )
                 }
                 Text(
                     text = headerLabel,
@@ -937,54 +1157,32 @@ fun NeoCatalogGridOverlay(
                 horizontalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 Text(
-                    text = "D-Pad navegar  ·  OK assistir",
+                    text = stringResource(R.string.hint_catalog_controls),
                     style = NeoType.EpgTime,
                     color = NeoColors.TextMuted
                 )
-                Box(
-                    contentAlignment = Alignment.Center,
+                NeoButton(
+                    text = stringResource(R.string.action_back),
+                    onClick = onClose,
+                    variant = NeoButtonVariant.Secondary,
                     modifier = Modifier
-                        .zIndex(if (isCloseFocused) 2f else 0f)
-                        .graphicsLayer {
-                            scaleX = closeScale
-                            scaleY = closeScale
-                        }
-                        .clip(closeShape)
-                        .background(
-                            color = if (isCloseFocused) NeoColors.FocusRing else NeoColors.SurfaceElevated,
-                            shape = closeShape
-                        )
-                        .border(
-                            width = if (isCloseFocused) 1.5.dp else NeoDimens.BorderRest,
-                            color = if (isCloseFocused) NeoColors.FocusRing else NeoColors.BorderRest,
-                            shape = closeShape
-                        )
+                        .focusRequester(closeFocusRequester)
                         .focusProperties {
                             if (firstFocusRequester != null) {
                                 down = firstFocusRequester
                             }
                         }
-                        .onFocusChanged { isCloseFocused = it.isFocused }
-                        .clickable(onClick = onClose)
-                        .padding(horizontal = 18.dp, vertical = 8.dp)
-                ) {
-                    Text(
-                        text = "Voltar",
-                        style = NeoType.Button,
-                        color = if (isCloseFocused) NeoColors.OnFocus else NeoColors.TextPrimary,
-                        maxLines = 1
-                    )
-                }
+                )
             }
         }
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        // Filtro de Categorias em Linha com margem de rolagem
+        // Filtro de Categorias em Linha com padding contra clipping de foco
         val hasItems = if (isSportsSelected) sportsEvents.isNotEmpty() else channels.isNotEmpty()
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
-            contentPadding = PaddingValues(end = 36.dp),
+            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
             itemsIndexed(categories, key = { _, cat -> cat.id }) { index, cat ->
@@ -993,8 +1191,13 @@ fun NeoCatalogGridOverlay(
                     isSelected = cat.id == selectedCategory?.id,
                     onClick = { onCategorySelect(cat) },
                     modifier = Modifier
-                        .then(if (index == 0 && firstFocusRequester != null) Modifier.focusRequester(firstFocusRequester) else Modifier)
+                        .then(
+                            if (index == selectedCategoryIndex && firstFocusRequester != null) {
+                                Modifier.focusRequester(firstFocusRequester)
+                            } else Modifier
+                        )
                         .focusProperties {
+                            up = closeFocusRequester
                             if (hasItems) {
                                 down = gridFirstCardFocusRequester
                             }
@@ -1003,47 +1206,65 @@ fun NeoCatalogGridOverlay(
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
-        // Grade de Canais ou Eventos Esportivos (4 colunas para TV)
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(4),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-            contentPadding = PaddingValues(top = 4.dp, bottom = 20.dp),
-            modifier = Modifier.weight(1f)
-        ) {
-            if (isSportsSelected) {
-                itemsIndexed(sportsEvents, key = { idx, ev -> ev.id ?: "ev_$idx" }) { index, ev ->
-                    NeoSportsCatalogCard(
-                        event = ev,
-                        isCurrent = currentChannel?.id == "sport_${ev.id}",
-                        onClick = { onSportsEventSelect(ev) },
-                        modifier = Modifier
-                            .height(184.dp)
-                            .then(if (index == 0) Modifier.focusRequester(gridFirstCardFocusRequester) else Modifier)
-                            .then(
-                                if (index < 4 && firstFocusRequester != null) {
-                                    Modifier.focusProperties { up = firstFocusRequester }
-                                } else Modifier
-                            )
-                    )
-                }
-            } else {
-                itemsIndexed(channels, key = { _, it -> it.id }) { index, ch ->
-                    NeoCatalogCard(
-                        channel = ch,
-                        isCurrent = ch.id == currentChannel?.id,
-                        onClick = { onChannelSelect(ch) },
-                        modifier = Modifier
-                            .height(180.dp)
-                            .then(if (index == 0) Modifier.focusRequester(gridFirstCardFocusRequester) else Modifier)
-                            .then(
-                                if (index < 4 && firstFocusRequester != null) {
-                                    Modifier.focusProperties { up = firstFocusRequester }
-                                } else Modifier
-                            )
-                    )
+        // Grade de Canais / Eventos ou Estado Vazio
+        if (!hasItems) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentAlignment = Alignment.Center
+            ) {
+                NeoEmptyStateCard(
+                    message = if (isSportsSelected) {
+                        stringResource(R.string.empty_sports_events)
+                    } else {
+                        stringResource(R.string.empty_channels_category)
+                    },
+                    modifier = Modifier.widthIn(max = 520.dp)
+                )
+            }
+        } else {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(4),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                if (isSportsSelected) {
+                    itemsIndexed(sportsEvents, key = { idx, ev -> ev.id ?: "ev_$idx" }) { index, ev ->
+                        NeoSportsCatalogCard(
+                            event = ev,
+                            isCurrent = currentChannel?.id == "sport_${ev.id}",
+                            onClick = { onSportsEventSelect(ev) },
+                            modifier = Modifier
+                                .height(184.dp)
+                                .then(if (index == 0) Modifier.focusRequester(gridFirstCardFocusRequester) else Modifier)
+                                .then(
+                                    if (index < 4 && firstFocusRequester != null) {
+                                        Modifier.focusProperties { up = firstFocusRequester }
+                                    } else Modifier
+                                )
+                        )
+                    }
+                } else {
+                    itemsIndexed(channels, key = { _, it -> it.id }) { index, ch ->
+                        NeoCatalogCard(
+                            channel = ch,
+                            isCurrent = ch.id == currentChannel?.id,
+                            onClick = { onChannelSelect(ch) },
+                            modifier = Modifier
+                                .height(180.dp)
+                                .then(if (index == 0) Modifier.focusRequester(gridFirstCardFocusRequester) else Modifier)
+                                .then(
+                                    if (index < 4 && firstFocusRequester != null) {
+                                        Modifier.focusProperties { up = firstFocusRequester }
+                                    } else Modifier
+                                )
+                        )
+                    }
                 }
             }
         }

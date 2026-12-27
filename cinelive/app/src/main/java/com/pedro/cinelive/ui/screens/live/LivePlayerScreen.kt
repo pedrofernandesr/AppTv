@@ -17,7 +17,6 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import java.io.ByteArrayInputStream
-import android.widget.Toast
 import java.util.concurrent.ConcurrentHashMap
 import android.content.Context
 import android.media.AudioManager
@@ -31,11 +30,8 @@ import androidx.webkit.WebViewFeature
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
 import androidx.compose.animation.*
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -45,6 +41,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -52,11 +49,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -77,17 +78,21 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import com.pedro.cinelive.R
+import com.pedro.cinelive.data.local.ChannelPreferences
 import com.pedro.cinelive.data.model.ResolvedStream
 import com.pedro.cinelive.data.model.StreamType
-import com.pedro.cinelive.ui.components.NeoCard
+import com.pedro.cinelive.ui.components.NeoButton
+import com.pedro.cinelive.ui.components.NeoButtonVariant
 import com.pedro.cinelive.ui.components.NeoCatalogGridOverlay
 import com.pedro.cinelive.ui.components.NeoCategoryChip
 import com.pedro.cinelive.ui.components.NeoChannelCard
+import com.pedro.cinelive.ui.components.NeoEmptyStateCard
 import com.pedro.cinelive.ui.components.NeoEpgBanner
 import com.pedro.cinelive.ui.components.NeoSportsDrawerCard
+import com.pedro.cinelive.ui.theme.LocalReducedMotion
 import com.pedro.cinelive.ui.theme.NeoColors
 import com.pedro.cinelive.ui.theme.NeoDimens
-import com.pedro.cinelive.ui.theme.NeoMotion
 import com.pedro.cinelive.ui.theme.NeoType
 
 internal fun isHostAllowed(targetHost: String?, streamUrl: String?): Boolean {
@@ -191,11 +196,34 @@ fun LivePlayerScreen(
     val rootFocusRequester = remember { FocusRequester() }
     val drawerFocusRequester = remember { FocusRequester() }
     val catalogFocusRequester = remember { FocusRequester() }
+    val errorActionFocusRequester = remember { FocusRequester() }
+    val reducedMotion = LocalReducedMotion.current
     val framePlayingMap = remember { ConcurrentHashMap<String, Boolean>() }
     val channelListState = rememberLazyListState()
     var activeWebView by remember { mutableStateOf<WebView?>(null) }
     var webViewError by remember { mutableStateOf<String?>(null) }
     var exoPlayerError by remember { mutableStateOf<String?>(null) }
+
+    val hasBlockingError = (exoPlayerError != null && currentStream?.type == StreamType.DIRECT_M3U8) ||
+        (webViewError != null && currentStream?.type == StreamType.WEB_EMBED) ||
+        (currentStream == null && errorMessage != null)
+
+    var showExitHint by remember { mutableStateOf(false) }
+    LaunchedEffect(showExitHint) {
+        if (showExitHint) {
+            delay(2000L)
+            showExitHint = false
+        }
+    }
+
+    var showControlsHint by remember { mutableStateOf(!ChannelPreferences.hasSeenControlsHint()) }
+    LaunchedEffect(showControlsHint) {
+        if (showControlsHint) {
+            ChannelPreferences.markControlsHintSeen()
+            delay(6000L)
+            showControlsHint = false
+        }
+    }
 
     LaunchedEffect(currentChannel) {
         webViewError = null
@@ -229,7 +257,7 @@ fun LivePlayerScreen(
                             prepare()
                         } else {
                             if (!viewModel.tryNextEmbed()) {
-                                exoPlayerError = "Falha na reprodução do stream (${error.errorCodeName})"
+                                exoPlayerError = context.getString(R.string.error_exo_playback)
                             }
                         }
                     }
@@ -368,7 +396,7 @@ fun LivePlayerScreen(
         AppLog.e("CineLiveFocus", "FALHA DEFINITIVA: Todas as 3 tentativas de focar em $targetName falharam!", debugOnly = true)
     }
 
-    LaunchedEffect(isDrawerOpen, isCatalogGridOpen) {
+    LaunchedEffect(isDrawerOpen, isCatalogGridOpen, hasBlockingError) {
         when {
             isCatalogGridOpen -> {
                 safeRequestFocus(catalogFocusRequester, "Catálogo")
@@ -382,6 +410,9 @@ fun LivePlayerScreen(
                         runCatching { channelListState.scrollToItem(idx) }
                     }
                 }
+            }
+            hasBlockingError -> {
+                safeRequestFocus(errorActionFocusRequester, "Erro")
             }
             else -> {
                 safeRequestFocus(rootFocusRequester, "Root")
@@ -412,7 +443,7 @@ fun LivePlayerScreen(
                 } else {
                     AppLog.d("LivePlayerScreen", "[BACK] First press, arming double-back timer")
                     lastBackPressTime = now
-                    Toast.makeText(context, "Pressione VOLTAR novamente para sair", Toast.LENGTH_SHORT).show()
+                    showExitHint = true
                 }
             }
         }
@@ -423,14 +454,14 @@ fun LivePlayerScreen(
             .fillMaxSize()
             .background(NeoColors.Bg)
             .focusRequester(rootFocusRequester)
-            .focusable()
+            .focusable(!isDrawerOpen && !isCatalogGridOpen && !hasBlockingError)
             .onKeyEvent { keyEvent ->
                 var isShortCenterRelease = false
                 val isCenterKey = keyEvent.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_DPAD_CENTER ||
                     keyEvent.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_ENTER
                 if (isCenterKey && keyEvent.type == KeyEventType.KeyDown) {
                     if (keyEvent.nativeKeyEvent.repeatCount == 0) {
-                        if (!isDrawerOpen && !isCatalogGridOpen) {
+                        if (!isDrawerOpen && !isCatalogGridOpen && !hasBlockingError) {
                             okPressOwnedByRoot = true
                             okLongPressHandled = false
                             return@onKeyEvent true
@@ -457,6 +488,33 @@ fun LivePlayerScreen(
                     return@onKeyEvent true
                 }
                 if (isDrawerOpen || isCatalogGridOpen) return@onKeyEvent false
+                if (hasBlockingError) {
+                    return@onKeyEvent when (keyEvent.nativeKeyEvent.keyCode) {
+                        KeyEvent.KEYCODE_DPAD_CENTER,
+                        KeyEvent.KEYCODE_ENTER,
+                        KeyEvent.KEYCODE_DPAD_LEFT,
+                        KeyEvent.KEYCODE_DPAD_RIGHT -> false
+                        KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_CHANNEL_DOWN -> {
+                            if (keyEvent.type == KeyEventType.KeyDown && keyEvent.nativeKeyEvent.repeatCount == 0) {
+                                viewModel.previousChannel()
+                                true
+                            } else false
+                        }
+                        KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_CHANNEL_UP -> {
+                            if (keyEvent.type == KeyEventType.KeyDown && keyEvent.nativeKeyEvent.repeatCount == 0) {
+                                viewModel.nextChannel()
+                                true
+                            } else false
+                        }
+                        KeyEvent.KEYCODE_PROG_RED -> {
+                            if (keyEvent.type == KeyEventType.KeyDown && keyEvent.nativeKeyEvent.repeatCount == 0) {
+                                viewModel.openCatalogGrid()
+                                true
+                            } else false
+                        }
+                        else -> false
+                    }
+                }
                 if ((keyEvent.type == KeyEventType.KeyDown && keyEvent.nativeKeyEvent.repeatCount == 0) || isShortCenterRelease) {
                     if (isDrawerOpen || isCatalogGridOpen) {
                         // Quando o menu ou a grade estão abertos, o D-pad navega livremente entre os componentes
@@ -626,71 +684,21 @@ fun LivePlayerScreen(
                     )
 
                     if (exoPlayerError != null) {
-                        val errorCardShape = RoundedCornerShape(NeoDimens.RadiusLg)
-                        val pillShape = RoundedCornerShape(50)
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(NeoColors.Bg),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(12.dp),
-                                modifier = Modifier
-                                    .clip(errorCardShape)
-                                    .background(NeoColors.Surface, errorCardShape)
-                                    .border(NeoDimens.BorderRest, NeoColors.BorderRest, errorCardShape)
-                                    .padding(horizontal = 32.dp, vertical = 26.dp)
-                            ) {
-                                Text(
-                                    text = "Sinal instável",
-                                    style = NeoType.Section,
-                                    color = NeoColors.Red
-                                )
-                                Text(
-                                    text = exoPlayerError ?: "Falha ao reproduzir o canal direto.",
-                                    style = NeoType.Body,
-                                    color = NeoColors.TextSecondary
-                                )
-                                if ((currentChannel?.embeds?.size ?: 0) > 1) {
-                                    var isRetryFocused by remember { mutableStateOf(false) }
-                                    val retryScale by animateFloatAsState(
-                                        targetValue = if (isRetryFocused) NeoMotion.ButtonScale else 1f,
-                                        animationSpec = tween(NeoMotion.FocusMs),
-                                        label = "exoRetryScale"
-                                    )
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Box(
-                                        contentAlignment = Alignment.Center,
-                                        modifier = Modifier
-                                            .graphicsLayer {
-                                                scaleX = retryScale
-                                                scaleY = retryScale
-                                            }
-                                            .clip(pillShape)
-                                            .background(
-                                                color = if (isRetryFocused) NeoColors.FocusRing else NeoColors.AccentSoft,
-                                                shape = pillShape
-                                            )
-                                            .border(
-                                                width = if (isRetryFocused) 1.5.dp else NeoDimens.BorderRest,
-                                                color = if (isRetryFocused) NeoColors.FocusRing else NeoColors.Accent,
-                                                shape = pillShape
-                                            )
-                                            .onFocusChanged { isRetryFocused = it.isFocused }
-                                            .clickable { viewModel.tryNextEmbed() }
-                                            .padding(horizontal = 22.dp, vertical = 10.dp)
-                                    ) {
-                                        Text(
-                                            text = "Trocar servidor",
-                                            style = NeoType.Button,
-                                            color = if (isRetryFocused) NeoColors.OnFocus else NeoColors.Accent
-                                        )
-                                    }
-                                }
-                            }
-                        }
+                        LiveErrorOverlay(
+                            title = stringResource(R.string.error_unstable_signal_title),
+                            message = exoPlayerError ?: stringResource(R.string.error_exo_playback),
+                            canSwitchServer = (currentChannel?.embeds?.size ?: 0) > 1,
+                            primaryFocusRequester = errorActionFocusRequester,
+                            onRetry = {
+                                exoPlayerError = null
+                                viewModel.retryCurrentChannel()
+                            },
+                            onSwitchServer = {
+                                exoPlayerError = null
+                                viewModel.switchToNextEmbed()
+                            },
+                            onOpenGuide = { viewModel.openDrawer() }
+                        )
                     }
                 }
             }
@@ -1249,77 +1257,26 @@ fun LivePlayerScreen(
                     )
 
                     if (webViewError != null) {
-                        val errorCardShape = RoundedCornerShape(NeoDimens.RadiusLg)
-                        val pillShape = RoundedCornerShape(50)
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(NeoColors.Bg),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(12.dp),
-                                modifier = Modifier
-                                    .clip(errorCardShape)
-                                    .background(NeoColors.Surface, errorCardShape)
-                                    .border(NeoDimens.BorderRest, NeoColors.BorderRest, errorCardShape)
-                                    .padding(horizontal = 32.dp, vertical = 26.dp)
-                            ) {
-                                Text(
-                                    text = "Canal temporariamente fora do ar",
-                                    style = NeoType.Section,
-                                    color = NeoColors.Red
-                                )
-                                Text(
-                                    text = "O servidor do canal está instável no momento. Use o D-pad para alternar de canal.",
-                                    style = NeoType.Body,
-                                    color = NeoColors.TextSecondary
-                                )
-                                if ((currentChannel?.embeds?.size ?: 0) > 1) {
-                                    var isRetryFocused by remember { mutableStateOf(false) }
-                                    val retryScale by animateFloatAsState(
-                                        targetValue = if (isRetryFocused) NeoMotion.ButtonScale else 1f,
-                                        animationSpec = tween(NeoMotion.FocusMs),
-                                        label = "webRetryScale"
-                                    )
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Box(
-                                        contentAlignment = Alignment.Center,
-                                        modifier = Modifier
-                                            .graphicsLayer {
-                                                scaleX = retryScale
-                                                scaleY = retryScale
-                                            }
-                                            .clip(pillShape)
-                                            .background(
-                                                color = if (isRetryFocused) NeoColors.FocusRing else NeoColors.AccentSoft,
-                                                shape = pillShape
-                                            )
-                                            .border(
-                                                width = if (isRetryFocused) 1.5.dp else NeoDimens.BorderRest,
-                                                color = if (isRetryFocused) NeoColors.FocusRing else NeoColors.Accent,
-                                                shape = pillShape
-                                            )
-                                            .onFocusChanged { isRetryFocused = it.isFocused }
-                                            .clickable { viewModel.tryNextEmbed() }
-                                            .padding(horizontal = 22.dp, vertical = 10.dp)
-                                    ) {
-                                        Text(
-                                            text = "Trocar servidor",
-                                            style = NeoType.Button,
-                                            color = if (isRetryFocused) NeoColors.OnFocus else NeoColors.Accent
-                                        )
-                                    }
-                                }
-                            }
-                        }
+                        LiveErrorOverlay(
+                            title = stringResource(R.string.error_channel_offline_title),
+                            message = stringResource(R.string.error_webview_offline),
+                            canSwitchServer = (currentChannel?.embeds?.size ?: 0) > 1,
+                            primaryFocusRequester = errorActionFocusRequester,
+                            onRetry = {
+                                webViewError = null
+                                viewModel.retryCurrentChannel()
+                            },
+                            onSwitchServer = {
+                                webViewError = null
+                                viewModel.switchToNextEmbed()
+                            },
+                            onOpenGuide = { viewModel.openDrawer() }
+                        )
                     }
                 }
             }
             null -> {
                 // Estado de espera, carregamento ou erro do stream
-                val statusCardShape = RoundedCornerShape(NeoDimens.RadiusLg)
                 val loadingPillShape = RoundedCornerShape(50)
                 Box(
                     modifier = Modifier
@@ -1328,44 +1285,42 @@ fun LivePlayerScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     if (errorMessage != null) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                            modifier = Modifier
-                                .clip(statusCardShape)
-                                .background(NeoColors.Surface, statusCardShape)
-                                .border(NeoDimens.BorderRest, NeoColors.BorderRest, statusCardShape)
-                                .padding(horizontal = 32.dp, vertical = 26.dp)
-                        ) {
-                            Text(
-                                text = "Falha na sintonia",
-                                style = NeoType.Section,
-                                color = NeoColors.Red
-                            )
-                            Text(
-                                text = errorMessage ?: "Não foi possível carregar a transmissão.",
-                                style = NeoType.Body,
-                                color = NeoColors.TextSecondary
-                            )
-                        }
+                        LiveErrorOverlay(
+                            title = stringResource(R.string.error_tuning_title),
+                            message = errorMessage ?: stringResource(R.string.error_tuning_fallback),
+                            canSwitchServer = (currentChannel?.embeds?.size ?: 0) > 1,
+                            primaryFocusRequester = errorActionFocusRequester,
+                            onRetry = { viewModel.retryCurrentChannel() },
+                            onSwitchServer = { viewModel.switchToNextEmbed() },
+                            onOpenGuide = { viewModel.openDrawer() }
+                        )
                     } else if (isLoading) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             modifier = Modifier
+                                .semantics { liveRegion = LiveRegionMode.Polite }
                                 .clip(loadingPillShape)
                                 .background(NeoColors.Surface, loadingPillShape)
                                 .border(NeoDimens.BorderRest, NeoColors.BorderRest, loadingPillShape)
                                 .padding(horizontal = 24.dp, vertical = 14.dp)
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(10.dp)
-                                    .clip(CircleShape)
-                                    .background(NeoColors.Accent, CircleShape)
-                            )
+                            if (reducedMotion) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(10.dp)
+                                        .clip(CircleShape)
+                                        .background(NeoColors.Accent, CircleShape)
+                                )
+                            } else {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp,
+                                    color = NeoColors.Accent
+                                )
+                            }
                             Text(
-                                text = "Sintonizando sinal...",
+                                text = stringResource(R.string.status_tuning),
                                 style = NeoType.CardTitle,
                                 color = NeoColors.TextPrimary
                             )
@@ -1386,20 +1341,29 @@ fun LivePlayerScreen(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(top = NeoDimens.SafeV, end = NeoDimens.SafeH)
+                    .semantics { liveRegion = LiveRegionMode.Polite }
                     .clip(statusPillShape)
                     .background(NeoColors.Surface.copy(alpha = 0.92f), statusPillShape)
                     .border(1.dp, NeoColors.Accent, statusPillShape)
                     .padding(horizontal = 16.dp, vertical = 8.dp)
                     .zIndex(10f)
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(NeoColors.Accent, CircleShape)
-                )
+                if (reducedMotion) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(NeoColors.Accent, CircleShape)
+                    )
+                } else {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = NeoColors.Accent
+                    )
+                }
                 Text(
-                    text = "Sintonizando · ${currentChannel?.name}",
+                    text = stringResource(R.string.status_tuning_channel, currentChannel?.name.orEmpty()),
                     style = NeoType.Badge,
                     color = NeoColors.TextPrimary,
                     maxLines = 1
@@ -1412,8 +1376,8 @@ fun LivePlayerScreen(
         // ==========================================
         AnimatedVisibility(
             visible = isEpgBannerVisible && currentChannel != null && !isDrawerOpen,
-            enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
-            exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(),
+            enter = if (reducedMotion) EnterTransition.None else slideInVertically(initialOffsetY = { it }) + fadeIn(),
+            exit = if (reducedMotion) ExitTransition.None else slideOutVertically(targetOffsetY = { it }) + fadeOut(),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(horizontal = NeoDimens.SafeH, vertical = NeoDimens.SafeV)
@@ -1425,18 +1389,84 @@ fun LivePlayerScreen(
         }
 
         // ==========================================
+        // 3B. PÍLULAS FLUTUANTES (ONBOARDING DE 1º USO E CONFIRMAÇÃO DE SAÍDA)
+        // ==========================================
+        AnimatedVisibility(
+            visible = showControlsHint && !isDrawerOpen && !isCatalogGridOpen && !isEpgBannerVisible && !showExitHint && !hasBlockingError,
+            enter = if (reducedMotion) EnterTransition.None else fadeIn(),
+            exit = if (reducedMotion) ExitTransition.None else fadeOut(),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(horizontal = NeoDimens.SafeH, vertical = NeoDimens.SafeV)
+                .zIndex(2f)
+        ) {
+            val pillShape = RoundedCornerShape(50)
+            Box(
+                modifier = Modifier
+                    .semantics { liveRegion = LiveRegionMode.Polite }
+                    .clip(pillShape)
+                    .background(NeoColors.Surface.copy(alpha = 0.94f), pillShape)
+                    .border(NeoDimens.BorderRest, NeoColors.BorderInteractive, pillShape)
+                    .padding(horizontal = 20.dp, vertical = 10.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.hint_first_use),
+                    style = NeoType.EpgTime,
+                    color = NeoColors.TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
+        AnimatedVisibility(
+            visible = showExitHint,
+            enter = if (reducedMotion) EnterTransition.None else fadeIn(),
+            exit = if (reducedMotion) ExitTransition.None else fadeOut(),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(horizontal = NeoDimens.SafeH, vertical = NeoDimens.SafeV)
+                .zIndex(12f)
+        ) {
+            val pillShape = RoundedCornerShape(50)
+            Box(
+                modifier = Modifier
+                    .semantics { liveRegion = LiveRegionMode.Polite }
+                    .clip(pillShape)
+                    .background(NeoColors.SurfaceElevated.copy(alpha = 0.96f), pillShape)
+                    .border(1.dp, NeoColors.Accent, pillShape)
+                    .padding(horizontal = 22.dp, vertical = 12.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.hint_double_back_exit),
+                    style = NeoType.Button,
+                    color = NeoColors.TextPrimary,
+                    maxLines = 1
+                )
+            }
+        }
+
+        // ==========================================
         // 4. GUIA DE CANAIS (MENU LATERAL / DRAWER)
         // ==========================================
         AnimatedVisibility(
             visible = isDrawerOpen,
-            enter = slideInHorizontally(initialOffsetX = { -it }) + fadeIn(),
-            exit = slideOutHorizontally(targetOffsetX = { -it }) + fadeOut(),
+            enter = if (reducedMotion) EnterTransition.None else slideInHorizontally(initialOffsetX = { -it }) + fadeIn(),
+            exit = if (reducedMotion) ExitTransition.None else slideOutHorizontally(targetOffsetX = { -it }) + fadeOut(),
             modifier = Modifier
                 .align(Alignment.CenterStart)
                 .fillMaxHeight()
-                .width(NeoDimens.DrawerW)
+                .fillMaxWidth(0.44f)
+                .widthIn(min = 380.dp, max = 460.dp)
                 .zIndex(3f)
         ) {
+            LaunchedEffect(Unit) {
+                safeRequestFocus(drawerFocusRequester, "Drawer")
+            }
+
+            val selectedCategoryIndex = remember(categories, selectedCategory) {
+                categories.indexOfFirst { it.id == selectedCategory?.id }.coerceAtLeast(0)
+            }
             val drawerShape = RoundedCornerShape(
                 topEnd = NeoDimens.RadiusDrawer,
                 bottomEnd = NeoDimens.RadiusDrawer
@@ -1451,13 +1481,24 @@ fun LivePlayerScreen(
                         color = NeoColors.BorderRest,
                         shape = drawerShape
                     )
-                    .padding(top = NeoDimens.SafeV, bottom = NeoDimens.SafeV, start = 22.dp, end = 22.dp)
+                    .padding(
+                        top = NeoDimens.SafeV,
+                        bottom = NeoDimens.SafeV,
+                        start = NeoDimens.SafeH,
+                        end = 20.dp
+                    )
             ) {
-                // Cabeçalho do Menu com contagem total de canais ou eventos
+                // Cabeçalho do Menu com pluralização correta de canais ou eventos
                 val drawerHeader = if (isSportsSelected) {
-                    "Esportes · ${sportsEvents.size} eventos"
+                    stringResource(
+                        R.string.drawer_title_sports,
+                        pluralStringResource(R.plurals.events_count, sportsEvents.size, sportsEvents.size)
+                    )
                 } else {
-                    "Guia · ${channels.size} canais"
+                    stringResource(
+                        R.string.drawer_title_guide,
+                        pluralStringResource(R.plurals.channels_count, channels.size, channels.size)
+                    )
                 }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -1480,9 +1521,10 @@ fun LivePlayerScreen(
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                // Fileira de Categorias
+                // Fileira de Categorias (contentPadding contra clipping + foco na categoria selecionada)
                 LazyRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     itemsIndexed(categories, key = { _, cat -> cat.id }) { index, cat ->
@@ -1490,78 +1532,66 @@ fun LivePlayerScreen(
                             text = cat.name,
                             isSelected = cat.id == selectedCategory?.id,
                             onClick = { viewModel.selectCategory(cat) },
-                            modifier = if (index == 0) Modifier.focusRequester(drawerFocusRequester) else Modifier
+                            modifier = if (index == selectedCategoryIndex) {
+                                Modifier.focusRequester(drawerFocusRequester)
+                            } else Modifier
                         )
                     }
                 }
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                // Botão de atalho em pílula para alternar para a grade estilo catálogo
-                var isGridBtnFocused by remember { mutableStateOf(false) }
-                val gridBtnShape = RoundedCornerShape(50)
-                val gridBtnScale by animateFloatAsState(
-                    targetValue = if (isGridBtnFocused) NeoMotion.ButtonScale else 1f,
-                    animationSpec = tween(NeoMotion.FocusMs),
-                    label = "drawerGridBtnScale"
+                // Botão de atalho padronizado (NeoButton >= 44.dp) para alternar para a grade
+                NeoButton(
+                    text = stringResource(R.string.action_open_catalog_grid),
+                    onClick = { viewModel.openCatalogGrid() },
+                    variant = NeoButtonVariant.Secondary,
+                    isSelected = true,
+                    modifier = Modifier.fillMaxWidth()
                 )
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(NeoDimens.ButtonH)
-                        .zIndex(if (isGridBtnFocused) 2f else 0f)
-                        .graphicsLayer {
-                            scaleX = gridBtnScale
-                            scaleY = gridBtnScale
-                        }
-                        .clip(gridBtnShape)
-                        .background(
-                            color = if (isGridBtnFocused) NeoColors.FocusRing else NeoColors.AccentSoft,
-                            shape = gridBtnShape
-                        )
-                        .border(
-                            width = if (isGridBtnFocused) 1.5.dp else NeoDimens.BorderRest,
-                            color = if (isGridBtnFocused) NeoColors.FocusRing else NeoColors.Accent,
-                            shape = gridBtnShape
-                        )
-                        .onFocusChanged { isGridBtnFocused = it.isFocused }
-                        .clickable { viewModel.openCatalogGrid() }
-                        .padding(horizontal = 16.dp)
-                ) {
-                    Text(
-                        text = "Abrir catálogo em grade",
-                        style = NeoType.Button,
-                        color = if (isGridBtnFocused) NeoColors.OnFocus else NeoColors.Accent,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                // Lista de Canais ou Eventos Esportivos da Categoria
-                LazyColumn(
-                    state = channelListState,
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    contentPadding = PaddingValues(top = 2.dp, bottom = 16.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    if (isSportsSelected) {
-                        itemsIndexed(sportsEvents, key = { idx, ev -> ev.id ?: "ev_$idx" }) { _, ev ->
-                            NeoSportsDrawerCard(
-                                event = ev,
-                                isCurrent = currentChannel?.id == "sport_${ev.id}",
-                                onClick = { viewModel.selectSportsEvent(ev) }
-                            )
-                        }
-                    } else {
-                        items(channels, key = { it.id }) { ch ->
-                            NeoChannelCard(
-                                channel = ch,
-                                isCurrent = ch.id == currentChannel?.id,
-                                onClick = { viewModel.selectChannel(ch) }
-                            )
+                // Lista de Canais / Eventos ou Estado Vazio
+                val hasDrawerItems = if (isSportsSelected) sportsEvents.isNotEmpty() else channels.isNotEmpty()
+                if (!hasDrawerItems) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        NeoEmptyStateCard(
+                            message = if (isSportsSelected) {
+                                stringResource(R.string.empty_sports_events)
+                            } else {
+                                stringResource(R.string.empty_channels_category)
+                            }
+                        )
+                    }
+                } else {
+                    LazyColumn(
+                        state = channelListState,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 16.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        if (isSportsSelected) {
+                            itemsIndexed(sportsEvents, key = { idx, ev -> ev.id ?: "ev_$idx" }) { _, ev ->
+                                NeoSportsDrawerCard(
+                                    event = ev,
+                                    isCurrent = currentChannel?.id == "sport_${ev.id}",
+                                    onClick = { viewModel.selectSportsEvent(ev) }
+                                )
+                            }
+                        } else {
+                            items(channels, key = { it.id }) { ch ->
+                                NeoChannelCard(
+                                    channel = ch,
+                                    isCurrent = ch.id == currentChannel?.id,
+                                    onClick = { viewModel.selectChannel(ch) }
+                                )
+                            }
                         }
                     }
                 }
@@ -1573,7 +1603,7 @@ fun LivePlayerScreen(
                         .padding(top = 8.dp)
                 ) {
                     Text(
-                        text = "OK assistir  ·  Voltar fechar",
+                        text = stringResource(R.string.hint_drawer_controls),
                         style = NeoType.EpgTime,
                         color = NeoColors.TextMuted,
                         maxLines = 1,
@@ -1588,8 +1618,8 @@ fun LivePlayerScreen(
         // ==========================================
         AnimatedVisibility(
             visible = isCatalogGridOpen,
-            enter = fadeIn() + slideInVertically(initialOffsetY = { it / 6 }),
-            exit = fadeOut() + slideOutVertically(targetOffsetY = { it / 6 }),
+            enter = if (reducedMotion) EnterTransition.None else fadeIn() + slideInVertically(initialOffsetY = { it / 6 }),
+            exit = if (reducedMotion) ExitTransition.None else fadeOut() + slideOutVertically(targetOffsetY = { it / 6 }),
             modifier = Modifier
                 .fillMaxSize()
                 .zIndex(4f)
@@ -1614,6 +1644,83 @@ fun LivePlayerScreen(
                 isSportsSelected = isSportsSelected,
                 modifier = Modifier.fillMaxSize()
             )
+        }
+    }
+}
+
+@Composable
+private fun LiveErrorOverlay(
+    title: String,
+    message: String,
+    canSwitchServer: Boolean,
+    primaryFocusRequester: FocusRequester,
+    onRetry: () -> Unit,
+    onSwitchServer: () -> Unit,
+    onOpenGuide: () -> Unit
+) {
+    val errorCardShape = RoundedCornerShape(NeoDimens.RadiusLg)
+
+    LaunchedEffect(Unit) {
+        for (attempt in 1..4) {
+            if (attempt > 1) delay(30L * attempt)
+            if (runCatching { primaryFocusRequester.requestFocus() }.isSuccess) break
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(NeoColors.Bg)
+            .padding(horizontal = NeoDimens.SafeH, vertical = NeoDimens.SafeV),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+            modifier = Modifier
+                .widthIn(max = 640.dp)
+                .semantics { liveRegion = LiveRegionMode.Assertive }
+                .clip(errorCardShape)
+                .background(NeoColors.Surface, errorCardShape)
+                .border(NeoDimens.BorderRest, NeoColors.BorderRest, errorCardShape)
+                .padding(horizontal = 32.dp, vertical = 28.dp)
+        ) {
+            Text(
+                text = title,
+                style = NeoType.Section,
+                color = NeoColors.Red,
+                textAlign = TextAlign.Center
+            )
+            Text(
+                text = message,
+                style = NeoType.Body,
+                color = NeoColors.TextSecondary,
+                textAlign = TextAlign.Center
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                NeoButton(
+                    text = stringResource(R.string.action_retry),
+                    onClick = onRetry,
+                    variant = NeoButtonVariant.Primary,
+                    modifier = Modifier.focusRequester(primaryFocusRequester)
+                )
+                if (canSwitchServer) {
+                    NeoButton(
+                        text = stringResource(R.string.action_switch_server),
+                        onClick = onSwitchServer,
+                        variant = NeoButtonVariant.Secondary
+                    )
+                }
+                NeoButton(
+                    text = stringResource(R.string.action_open_guide),
+                    onClick = onOpenGuide,
+                    variant = NeoButtonVariant.Secondary
+                )
+            }
         }
     }
 }

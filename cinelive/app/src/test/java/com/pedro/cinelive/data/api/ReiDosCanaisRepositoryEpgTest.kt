@@ -38,7 +38,7 @@ class ReiDosCanaisRepositoryEpgTest {
             epg = epg
         )
         val activeEpg = DynamicEpgProvider.getActiveEpg(channel)
-        assertTrue(activeEpg.title.startsWith("Transmissão Ao Vivo //"))
+        assertTrue(activeEpg.title.startsWith("Transmissão ao vivo ·"))
     }
 
     @Test
@@ -124,7 +124,7 @@ class ReiDosCanaisRepositoryEpgTest {
 
         val noGuide = channels.first { it.id == "afazenda" }
         assertNull(noGuide.epg)
-        assertTrue(DynamicEpgProvider.getActiveEpg(noGuide).title.startsWith("Transmissão Ao Vivo //"))
+        assertTrue(DynamicEpgProvider.getActiveEpg(noGuide).title.startsWith("Transmissão ao vivo ·"))
 
         val withGuide = channels.first { it.id == "canalz" }
         assertNotNull(withGuide.epg)

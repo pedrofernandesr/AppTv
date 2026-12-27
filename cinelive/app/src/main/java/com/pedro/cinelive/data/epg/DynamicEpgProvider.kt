@@ -278,8 +278,8 @@ object DynamicEpgProvider {
         val cat = channel.category?.uppercase() ?: "GERAL"
 
         return ActiveEpgInfo(
-            title = "Transmissão Ao Vivo // $cat",
-            formattedTime = "$todayStr // $timeStr",
+            title = "Transmissão ao vivo · $cat",
+            formattedTime = "$todayStr · $timeStr",
             nextTitle = "Programação Contínua",
             nextFormattedTime = "Ao Vivo"
         )

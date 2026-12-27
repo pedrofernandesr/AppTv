@@ -35,7 +35,7 @@ class DynamicEpgProviderTest {
 
         val epg = DynamicEpgProvider.getActiveEpg(channel, now)
 
-        assertEquals("Transmissão Ao Vivo // NOTÍCIAS", epg.title)
+        assertEquals("Transmissão ao vivo · NOTÍCIAS", epg.title)
     }
 
     @Test
@@ -45,7 +45,7 @@ class DynamicEpgProviderTest {
 
         val epg = DynamicEpgProvider.getActiveEpg(channel, now)
 
-        assertEquals("Transmissão Ao Vivo // ENTRETENIMENTO", epg.title)
+        assertEquals("Transmissão ao vivo · ENTRETENIMENTO", epg.title)
     }
 
     @Test

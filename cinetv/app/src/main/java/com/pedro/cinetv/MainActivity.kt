@@ -1,19 +1,18 @@
 package com.pedro.cinetv
 
-import android.content.Context
-import android.content.Intent
-import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
-import androidx.compose.runtime.*
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import com.pedro.cinetv.data.model.TmdbItem
 import com.pedro.cinetv.ui.screens.details.DetailsScreen
 import com.pedro.cinetv.ui.screens.home.HomeScreen
+import com.pedro.cinetv.ui.screens.player.PlayerScreen
 import com.pedro.cinetv.ui.screens.search.SearchScreen
 import com.pedro.cinetv.ui.theme.CineTvTheme
 import com.pedro.cinetv.ui.theme.NeoColors
@@ -25,7 +24,9 @@ sealed class Screen {
         val item: TmdbItem,
         val season: Int = 1,
         val episode: Int = 1,
-        val episodeTitle: String? = null
+        val episodeTitle: String? = null,
+        val startFromBeginning: Boolean = false,
+        val totalEpisodesInSeason: Int? = null
     ) : Screen()
     object Search : Screen()
 }
@@ -39,21 +40,29 @@ class MainActivity : ComponentActivity() {
                     color = NeoColors.Bg,
                     modifier = Modifier.fillMaxSize()
                 ) {
-                    var currentScreen by remember { mutableStateOf<Screen>(Screen.Home) }
+                    val backStack = remember { mutableStateListOf<Screen>(Screen.Home) }
+                    val currentScreen = backStack.lastOrNull() ?: Screen.Home
 
-                    // D-Pad Back Handler
-                    BackHandler(enabled = currentScreen !is Screen.Home) {
-                        currentScreen = when (val s = currentScreen) {
-                            is Screen.Player -> Screen.Details(s.item)
-                            else -> Screen.Home
+                    fun navigateTo(screen: Screen) {
+                        backStack.add(screen)
+                    }
+
+                    fun popBack() {
+                        if (backStack.size > 1) {
+                            backStack.removeAt(backStack.lastIndex)
                         }
+                    }
+
+                    // D-Pad Back Handler para telas acima da Home
+                    BackHandler(enabled = backStack.size > 1) {
+                        popBack()
                     }
 
                     when (val screen = currentScreen) {
                         is Screen.Home -> {
                             HomeScreen(
                                 onItemSelected = { item ->
-                                    currentScreen = Screen.Details(item)
+                                    navigateTo(Screen.Details(item))
                                 },
                                 onPlayVideo = { item, season, episode ->
                                     val isTvItem = item.isTv || season > 0
@@ -62,65 +71,73 @@ class MainActivity : ComponentActivity() {
                                     } else {
                                         item
                                     }
-                                    currentScreen = Screen.Player(
-                                        item = resolvedItem,
-                                        season = season,
-                                        episode = episode
+                                    navigateTo(
+                                        Screen.Player(
+                                            item = resolvedItem,
+                                            season = season,
+                                            episode = episode
+                                        )
                                     )
                                 },
                                 onSearchClicked = {
-                                    currentScreen = Screen.Search
+                                    navigateTo(Screen.Search)
+                                },
+                                onExitApp = {
+                                    finishAndRemoveTask()
                                 }
                             )
                         }
                         is Screen.Details -> {
                             DetailsScreen(
                                 item = screen.item,
-                                onBackClicked = {
-                                    currentScreen = Screen.Home
-                                },
-                                onPlayVideo = { season, episode, title ->
+                                onBackClicked = { popBack() },
+                                onPlayVideo = { season, episode, title, startFromBeginning, totalEpisodesInSeason ->
                                     val isTvItem = screen.item.isTv || season > 0
                                     val resolvedItem = if (isTvItem && screen.item.mediaType != "tv") {
                                         screen.item.copy(mediaType = "tv")
                                     } else {
                                         screen.item
                                     }
-                                    currentScreen = Screen.Player(
-                                        item = resolvedItem,
-                                        season = season,
-                                        episode = episode,
-                                        episodeTitle = title
+                                    navigateTo(
+                                        Screen.Player(
+                                            item = resolvedItem,
+                                            season = season,
+                                            episode = episode,
+                                            episodeTitle = title,
+                                            startFromBeginning = startFromBeginning,
+                                            totalEpisodesInSeason = totalEpisodesInSeason
+                                        )
                                     )
                                 }
                             )
                         }
                         is Screen.Player -> {
-                            com.pedro.cinetv.ui.screens.player.PlayerScreen(
+                            PlayerScreen(
                                 item = screen.item,
                                 season = screen.season,
                                 episode = screen.episode,
                                 episodeTitle = screen.episodeTitle,
+                                startFromBeginning = screen.startFromBeginning,
+                                totalEpisodesInSeason = screen.totalEpisodesInSeason,
                                 onPlayNextEpisode = { nextSeason, nextEpisode ->
-                                    currentScreen = Screen.Player(
-                                        item = screen.item,
-                                        season = nextSeason,
-                                        episode = nextEpisode
-                                    )
+                                    if (backStack.isNotEmpty()) {
+                                        backStack[backStack.lastIndex] = Screen.Player(
+                                            item = screen.item,
+                                            season = nextSeason,
+                                            episode = nextEpisode,
+                                            totalEpisodesInSeason = screen.totalEpisodesInSeason
+                                        )
+                                    }
                                 },
-                                onBackClicked = {
-                                    currentScreen = Screen.Details(screen.item)
-                                }
+                                onBackClicked = { popBack() }
                             )
                         }
                         is Screen.Search -> {
                             SearchScreen(
                                 onItemSelected = { item ->
-                                    currentScreen = Screen.Details(item)
+                                    navigateTo(Screen.Details(item))
                                 },
-                                onBackClicked = {
-                                    currentScreen = Screen.Home
-                                }
+                                onBackClicked = { popBack() }
                             )
                         }
                     }

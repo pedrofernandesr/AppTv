@@ -15,7 +15,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.pedro.cinetv.R
 import com.pedro.cinetv.data.api.TmdbRepository
 import com.pedro.cinetv.data.model.TmdbItem
 import com.pedro.cinetv.ui.components.NeoButton
@@ -36,25 +41,40 @@ fun SearchScreen(
     var query by remember { mutableStateOf("") }
     var results by remember { mutableStateOf<List<TmdbItem>>(emptyList()) }
     var isLoading by remember { mutableStateOf(false) }
+    var searchError by remember { mutableStateOf(false) }
+    var searchRetryTick by remember { mutableIntStateOf(0) }
 
     val repository = remember { TmdbRepository() }
     val searchFocusRequester = remember { FocusRequester() }
     val backFocusRequester = remember { FocusRequester() }
     val firstResultFocusRequester = remember { FocusRequester() }
+    val retryFocusRequester = remember { FocusRequester() }
 
     LaunchedEffect(Unit) {
         delay(100)
         runCatching { searchFocusRequester.requestFocus() }
     }
 
-    LaunchedEffect(query) {
+    LaunchedEffect(query, searchRetryTick) {
         if (query.isNotBlank()) {
             delay(350)
             isLoading = true
-            results = repository.search(query)
+            searchError = false
+            val outcome = repository.searchResult(query)
+            outcome.fold(
+                onSuccess = { list ->
+                    results = list
+                    searchError = false
+                },
+                onFailure = {
+                    results = emptyList()
+                    searchError = true
+                }
+            )
             isLoading = false
         } else {
             isLoading = false
+            searchError = false
             results = emptyList()
         }
     }
@@ -71,7 +91,7 @@ fun SearchScreen(
             modifier = Modifier.fillMaxWidth()
         ) {
             NeoButton(
-                text = "Voltar",
+                text = stringResource(R.string.action_back),
                 onClick = onBackClicked,
                 variant = NeoButtonVariant.Secondary,
                 modifier = Modifier.focusRequester(backFocusRequester)
@@ -81,8 +101,9 @@ fun SearchScreen(
                 onQueryChange = { query = it },
                 focusRequester = searchFocusRequester,
                 onMoveDown = {
-                    if (results.isNotEmpty()) {
-                        runCatching { firstResultFocusRequester.requestFocus() }
+                    when {
+                        results.isNotEmpty() -> runCatching { firstResultFocusRequester.requestFocus() }
+                        searchError -> runCatching { retryFocusRequester.requestFocus() }
                     }
                 },
                 onMoveLeftFromStart = {
@@ -113,10 +134,37 @@ fun SearchScreen(
                     .padding(24.dp)
             ) {
                 Text(
-                    text = "Digite o nome de um filme ou série para buscar",
+                    text = stringResource(R.string.search_prompt_empty),
                     style = NeoType.Body,
                     color = NeoColors.TextSecondary
                 )
+            }
+        } else if (searchError) {
+            val emptyShape = RoundedCornerShape(NeoDimens.RadiusLg)
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(emptyShape)
+                    .background(NeoColors.Surface, emptyShape)
+                    .border(NeoDimens.BorderRest, NeoColors.BorderRest, emptyShape)
+                    .semantics { liveRegion = LiveRegionMode.Assertive }
+                    .padding(24.dp)
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = stringResource(R.string.search_network_error),
+                        style = NeoType.Body,
+                        color = NeoColors.Red
+                    )
+                    Spacer(modifier = Modifier.height(18.dp))
+                    NeoButton(
+                        text = stringResource(R.string.action_retry),
+                        onClick = { searchRetryTick++ },
+                        variant = NeoButtonVariant.Primary,
+                        modifier = Modifier.focusRequester(retryFocusRequester)
+                    )
+                }
             }
         } else if (results.isEmpty()) {
             val emptyShape = RoundedCornerShape(NeoDimens.RadiusLg)
@@ -130,7 +178,7 @@ fun SearchScreen(
                     .padding(24.dp)
             ) {
                 Text(
-                    text = "Nenhum resultado encontrado para \"$query\"",
+                    text = stringResource(R.string.search_no_results, query),
                     style = NeoType.Body,
                     color = NeoColors.TextSecondary
                 )
@@ -141,7 +189,7 @@ fun SearchScreen(
                 columns = GridCells.Adaptive(minSize = NeoDimens.PosterW),
                 horizontalArrangement = Arrangement.spacedBy(NeoDimens.Gap),
                 verticalArrangement = Arrangement.spacedBy(NeoDimens.Gap),
-                contentPadding = PaddingValues(vertical = 12.dp),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
                 modifier = Modifier.fillMaxSize()
             ) {
                 itemsIndexed(distinctResults, key = { _, it -> it.uniqueKey }) { index, item ->
